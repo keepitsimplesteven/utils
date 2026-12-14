@@ -1,12 +1,31 @@
 {
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  // Must match the Worker name in the Cloudflare dashboard, or Workers Builds fails.
   "name": "utils",
   "main": "worker/index.ts",
   "compatibility_date": "2025-01-01",
+
+  // Serve the site at utils.stevenalbers.com. Wrangler creates the DNS record and certificate.
+  "routes": [{ "pattern": "utils.stevenalbers.com", "custom_domain": true }],
+
+  // Astro builds the static site into dist/. The Worker runs first only for app routes that need it.
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
     "run_worker_first": ["/bill-splitter/api/*", "/bill-splitter/s/*"]
   },
-  "durable_objects": { "bindings": [{ "name": "SPLIT", "class_name": "Split" }, { "name": "REGISTRY", "class_name": "Registry" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Split"] }, { "tag": "v2", "new_sqlite_classes": ["Registry"] }]
+
+  // Bill splitter storage. Never edit or remove a migration after it is deployed; add a new tag instead.
+  "durable_objects": {
+    "bindings": [
+      { "name": "SPLIT", "class_name": "Split" },
+      { "name": "REGISTRY", "class_name": "Registry" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["Split"] },
+    { "tag": "v2", "new_sqlite_classes": ["Registry"] }
+  ],
+
+  "observability": { "enabled": true }
 }
