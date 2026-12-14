@@ -1,6 +1,6 @@
 ---
 // Unit Converter page. The markup is static; src/apps/unit-converter/client.ts drives it.
-import { CATEGORIES } from "../../apps/unit-converter/units.ts";
+import { CATEGORIES, CURRENCIES } from "../../apps/unit-converter/units.ts";
 ---
 <!doctype html>
 <html lang="en">
@@ -34,6 +34,12 @@ import { CATEGORIES } from "../../apps/unit-converter/units.ts";
   {CATEGORIES.map((c) => <button type="button" data-cat={c.id} aria-pressed="false">{c.name}</button>)}
 </nav>
 <div class="opts">
+  <label><input type="checkbox" id="priceMode"> Price mode</label>
+  <span id="priceWrap" hidden>
+    <input id="price" type="text" inputmode="decimal" autocomplete="off" aria-label="Price" placeholder="Price" value="5">
+    <select id="cur" aria-label="Currency">{CURRENCIES.map((c) => <option value={c}>{c}</option>)}</select>
+    for the amount below
+  </span>
   <label id="sysWrap" hidden>System
     <select id="sys"><option value="us">US</option><option value="imp">Imperial</option></select>
   </label>
@@ -52,6 +58,7 @@ import { CATEGORIES } from "../../apps/unit-converter/units.ts";
     <select id="to" aria-label="To unit"></select>
   </div>
 </div>
+<p id="unitNote" hidden></p>
 <div id="toast" hidden></div>
 <script>
   import "../../apps/unit-converter/client.ts";

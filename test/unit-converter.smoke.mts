@@ -1,4 +1,4 @@
-import { convert, format, parseAmount } from "../src/apps/unit-converter/logic.ts";
+import { convert, format, parseAmount, pricePer } from "../src/apps/unit-converter/logic.ts";
 
 const ok = (c: unknown, m: string) => { if (!c) { console.error("FAIL", m); process.exitCode = 1; } else console.log("ok", m); };
 const near = (a: number | null, b: number, tol = 1e-4) => a !== null && Math.abs(a - b) <= tol * Math.max(1, Math.abs(b));
@@ -26,3 +26,9 @@ ok(convert("bogus", "in", "ft", 1) === null, "unknown category gives null");
 ok(Number.isNaN(parseAmount("")) && Number.isNaN(parseAmount("1e5")) && Number.isNaN(parseAmount("abc")), "bad amounts are NaN");
 ok(parseAmount("-3.5") === -3.5 && parseAmount(".5") === 0.5, "negative and leading-dot amounts parse");
 ok(format(convert("length", "in", "ft", NaN)) === "", "NaN amount gives empty result");
+
+ok(near(pricePer("mass", "oz", "g", 12, 5), 0.0147, 1e-2), "$5 for 12 oz -> about 0.0147 per g");
+ok(format(pricePer("mass", "lb", "oz", 1, 16)) === "1", "16 for 1 lb -> 1 per oz");
+ok(pricePer("temperature", "c", "f", 1, 5) === null, "price mode rejects temperature");
+ok(pricePer("mass", "oz", "g", 0, 5) === null && pricePer("mass", "oz", "g", 12, NaN) === null, "zero amount or bad price gives null");
+ok(near(pricePer("volume", "gal", "l", 1, 4, "imp"), 4 / 4.54609), "price follows the Imperial switch");

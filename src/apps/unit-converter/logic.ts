@@ -36,3 +36,11 @@ export function parseAmount(text: string): number {
   const t = text.trim();
   return /^-?(\d+\.?\d*|\.\d+)$/.test(t) ? Number(t) : NaN;
 }
+
+// Price per one `to` unit when `price` buys `amount` of `from`. Null for temperature, zero or negative amounts, or bad input.
+export function pricePer(catId: string, from: string, to: string, amount: number, price: number, sys: System = "us"): number | null {
+  const cat = category(catId);
+  if (!cat || cat.temperature || !Number.isFinite(price) || !(amount > 0)) return null;
+  const inTo = convert(catId, from, to, amount, sys);
+  return inTo === null || inTo === 0 ? null : price / inTo;
+}

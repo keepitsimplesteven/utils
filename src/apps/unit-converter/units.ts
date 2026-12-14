@@ -102,3 +102,6 @@ export const CATEGORIES: Category[] = [
     ],
   },
 ];
+
+// Labels only. There are no exchange rates.
+export const CURRENCIES = ["USD", "EUR", "GBP", "CAD", "AUD", "JPY"];
