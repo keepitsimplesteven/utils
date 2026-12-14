@@ -22,6 +22,8 @@ import { CATEGORIES, CURRENCIES } from "../../apps/unit-converter/units.ts";
   #swap{margin-top:.4rem;cursor:pointer}
   .out{display:flex;gap:.4rem}
   .out input{flex:1;min-width:0}
+  #unitNote{font-size:1.75rem;margin:1rem 0}
+  #unitNote button{font-size:1rem}
   .opts{margin:.5rem 0;min-height:2.2rem}
   @media (max-width:560px){.row{grid-template-columns:1fr}#swap{justify-self:center}}
   #toast{position:fixed;left:50%;bottom:1.5rem;transform:translateX(-50%);background:CanvasText;color:Canvas;padding:.5rem 1rem;border-radius:6px}
@@ -58,7 +60,7 @@ import { CATEGORIES, CURRENCIES } from "../../apps/unit-converter/units.ts";
     <select id="to" aria-label="To unit"></select>
   </div>
 </div>
-<p id="unitNote" hidden></p>
+<p id="unitNote" hidden><strong id="unitNoteText"></strong> <button type="button" id="copyPer" aria-label="Copy price per unit" title="Copy price per unit">Copy</button></p>
 <div id="toast" hidden></div>
 <script>
   import "../../apps/unit-converter/client.ts";

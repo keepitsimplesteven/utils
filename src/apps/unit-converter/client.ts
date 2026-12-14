@@ -6,7 +6,11 @@ const $ = (id: string) => document.getElementById(id) as HTMLInputElement;
 const amount = $("amount"), result = $("result");
 const fromSel = $("from"), toSel = $("to");
 const sysSel = $("sys"), sysWrap = $("sysWrap"), toast = $("toast");
-const priceMode = $("priceMode"), priceWrap = $("priceWrap"), price = $("price"), cur = $("cur"), note = $("unitNote");
+const priceMode = $("priceMode"), priceWrap = $("priceWrap"), price = $("price"), cur = $("cur"), note = $("unitNote"), noteText = $("unitNoteText");
+let perRaw = "";
+const SYMBOLS: Record<string, string> = { USD: "$", EUR: "€", GBP: "£", CAD: "$", AUD: "$", JPY: "¥" };
+// Shown to 2 decimals, or 3 significant digits when under 0.1. The copy button keeps the full number.
+const shown = (n: number) => (Math.abs(n) >= 0.1 ? n.toFixed(2) : String(Number(n.toPrecision(3))));
 const tabs = [...document.querySelectorAll<HTMLButtonElement>("#tabs button")];
 
 const KEY = "unit-converter";
@@ -32,15 +36,11 @@ function updateUrl() {
 
 function recalc() {
   const a = parseAmount(amount.value);
-  if (priceMode.checked) {
-    const r = pricePer(cat, fromSel.value, toSel.value, a, parseAmount(price.value), sys);
-    result.value = format(r);
-    note.textContent = r === null ? "" : `${cur.value} per ${toSel.value}`;
-    note.hidden = r === null;
-  } else {
-    result.value = format(convert(cat, fromSel.value, toSel.value, a, sys));
-    note.hidden = true;
-  }
+  result.value = format(convert(cat, fromSel.value, toSel.value, a, sys));
+  const r = priceMode.checked ? pricePer(cat, fromSel.value, toSel.value, a, parseAmount(price.value), sys) : null;
+  perRaw = r === null ? "" : String(r);
+  note.hidden = r === null;
+  noteText.textContent = r === null ? "" : `${SYMBOLS[cur.value] ?? ""}${shown(r)} ${cur.value} per ${toSel.value}`;
   saved.units![cat] = [fromSel.value, toSel.value];
   persist();
   updateUrl();
@@ -90,6 +90,10 @@ $("swap").addEventListener("click", () => {
   [fromSel.value, toSel.value] = [toSel.value, fromSel.value];
   if (out && !priceMode.checked) amount.value = out;
   recalc();
+});
+$("copyPer").addEventListener("click", async () => {
+  if (!perRaw) return;
+  try { await navigator.clipboard.writeText(perRaw); say("Copied"); } catch { say("Copy failed"); }
 });
 $("copy").addEventListener("click", async () => {
   if (!result.value) return;
