@@ -1,114 +1,28 @@
-<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Bill Splitter</title>
-<style>
-  body{font:16px system-ui,sans-serif;max-width:720px;margin:2rem auto;padding:0 1rem}
-  input,select,button{font:inherit;padding:.3rem .5rem;margin:.15rem 0}
-  table{border-collapse:collapse;width:100%;margin:.5rem 0}
-  td,th{border-bottom:1px solid #8884;padding:.3rem;text-align:left}
-  .row{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center}
-  .err{color:#c00}
-  .done{background:#2a82;padding:.5rem 1rem;border-radius:6px}
-  .pop{position:absolute;z-index:5;background:Canvas;color:CanvasText;border:1px solid #8886;border-radius:6px;padding:.4rem .7rem;box-shadow:0 2px 8px #0004;font-size:.9rem;white-space:nowrap}
-  .title{background:none;border:0;padding:0;margin:0;font:inherit;text-decoration:underline dotted;cursor:pointer;color:inherit}
-  td.t{position:relative}
-  input.auto::placeholder{color:#8888}
-  .note{background:#8882;padding:.5rem 1rem;border-radius:6px;font-size:.9rem}
-  header{display:flex;align-items:center;gap:.5rem}
-  header h1{flex:1;margin:.5rem 0}
-  .icon{background:none;border:1px solid #8885;border-radius:8px;width:2.5rem;height:2.5rem;padding:0;display:inline-grid;place-items:center;cursor:pointer;color:inherit}
-  .icon svg{width:1.25rem;height:1.25rem}
-  .menuwrap{position:relative}
-  .menu{position:absolute;right:0;top:calc(100% + .3rem);z-index:10;background:Canvas;color:CanvasText;border:1px solid #8886;border-radius:8px;box-shadow:0 4px 14px #0004;min-width:14rem;padding:.3rem 0}
-  .menu button{display:block;width:100%;text-align:left;background:none;border:0;padding:.55rem 1rem;margin:0;color:inherit;cursor:pointer}
-  .menu button:hover{background:#8882}
-  .menu [hidden]{display:none}
-  .menu hr{border:0;border-top:1px solid #8884;margin:.3rem 0}
-  #toast{position:fixed;left:50%;bottom:1.5rem;transform:translateX(-50%);background:CanvasText;color:Canvas;padding:.5rem 1rem;border-radius:6px}
-  .split-btns{margin:.4rem 0}
-  #submitExp{font-size:1.1rem;padding:.6rem 1.4rem;margin-top:1rem;font-weight:600}
-</style>
-</head>
-<body>
-<header>
-  <h1 id="title">Bill Splitter</h1>
-  <span id="tools" hidden>
-    <button class="icon" id="cs" title="Copy share link" aria-label="Copy share link">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.5-1.5"/></svg>
-    </button>
-    <span class="menuwrap">
-      <button class="icon" id="more" title="More" aria-label="More options" aria-haspopup="true" aria-expanded="false">
-        <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>
-      </button>
-      <div class="menu" id="menu" role="menu" hidden>
-        <button id="csv" role="menuitem">Download CSV</button>
-        <button id="json" role="menuitem">Download JSON backup</button>
-        <hr class="hostOnly">
-        <button id="imp" class="hostOnly" role="menuitem">Import CSV/JSON</button>
-        <button id="ch" class="hostOnly" role="menuitem">Copy host link (keep private)</button>
-      </div>
-    </span>
-  </span>
-</header>
-<input type="file" id="impFile" accept=".csv,.json,text/csv,application/json" hidden>
-<div id="toast" hidden></div>
+import { balances, settle, toCsv, toBackup, parseBackup, type ExpenseInput, type Shares } from "./logic.ts";
 
-<div id="landing" hidden>
-  <p>Make a split, then share the link so everyone can add what they paid.</p>
-  <form id="createForm" class="row"><input id="sname" placeholder="Name this split (e.g. Lake trip)" maxlength="60"><button>Create a new split</button></form>
-  <p class="err" id="cerr"></p>
-  <div id="taken" class="note" hidden></div>
-</div>
+interface Expense extends ExpenseInput { id: number; mine: boolean }
+// What GET /state returns. undo and redo are the label of the next step, or null.
+interface State {
+  isHost: boolean; name: string; expiresAt: number; people: string[]; complete: boolean;
+  undo: string | null; redo: string | null; expenses: Expense[];
+}
+type Json = Record<string, any>;
 
-<div id="app" hidden>
-  <p id="role"></p>
-  <p id="fatal" class="err"></p>
-  <div id="expiry" class="note" hidden></div>
-
-  <h2>People</h2>
-  <div class="row" id="people"></div>
-  <form id="addPerson" class="row"><input id="pname" placeholder="Name" required><button>Add person</button></form>
-
-  <h2>Expenses</h2>
-  <div class="row" id="hist"><button id="undo">Undo</button><button id="redo">Redo</button></div>
-  <form id="addExp">
-    <div class="row">
-      <input id="desc" placeholder="What for" required>
-      <select id="payer"></select>
-      <input id="amount" type="number" inputmode="decimal" step="0.01" min="0.01" placeholder="Amount" required>
-    </div>
-    <div>Who owes it (% each, must total 100):</div>
-    <div class="row" id="shares"></div>
-    <div class="row split-btns"><button type="button" id="evenBtn">Split evenly</button><button type="button" id="remBtn" hidden>Split remainder evenly</button></div>
-    <div class="row"><button id="submitExp">Add expense</button> <button type="button" id="cancelEdit" hidden>Cancel edit</button></div>
-    <span id="err" class="err"></span>
-  </form>
-  <table id="exps"></table>
-
-  <h2>Result</h2>
-  <button id="complete" hidden></button>
-  <div id="result"></div>
-</div>
-
-<script src="/bill-splitter/logic.js"></script>
-<script>
 const BASE = '/bill-splitter';
-const $ = id => document.getElementById(id);
-const money = c => '$' + (c / 100).toFixed(2);
-const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// Every id used here is in index.astro. Elements are typed as inputs, which covers the fields used.
+const $ = (id: string) => document.getElementById(id) as HTMLInputElement;
+const money = (c: number) => '$' + (c / 100).toFixed(2);
+const esc = (s: unknown) => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'} as Record<string, string>)[c]);
 const m = location.pathname.match(/^\/bill-splitter\/s\/([a-z0-9]{12})$/);
 
 if (!m) {
   $('landing').hidden = false;
-  async function create(reset) {
+  async function create(reset?: { id: string; token: string }) {
     const name = $('sname').value.trim();
     $('cerr').textContent = ''; $('taken').hidden = true;
     try {
       const r0 = await fetch(BASE + '/api/create', { method: 'POST', body: JSON.stringify({ name, reset: reset ? reset.id : undefined, hostToken: reset ? reset.token : undefined }) });
-      const r = await r0.json();
+      const r: Json = await r0.json();
       if (r.taken) {
         const mine = localStorage.getItem('bs-host-' + r.id);
         $('taken').innerHTML = `<b>"${esc(r.name)}" is already taken.</b><div class="row"><a href="${BASE}/s/${r.id}">Go to that split</a>` +
@@ -130,29 +44,33 @@ if (!m) {
 
   // Host link carries ?host=TOKEN. Remember it, then hide it from the address bar.
   const q = new URLSearchParams(location.search);
-  if (q.get('host')) { localStorage.setItem('bs-host-' + ID, q.get('host')); history.replaceState(null, '', BASE + '/s/' + ID); }
+  const hostParam = q.get('host');
+  if (hostParam) { localStorage.setItem('bs-host-' + ID, hostParam); history.replaceState(null, '', BASE + '/s/' + ID); }
   const HOST = localStorage.getItem('bs-host-' + ID) || '';
-  let CLIENT = localStorage.getItem('bs-client-' + ID);
-  if (!CLIENT) { CLIENT = crypto.randomUUID(); localStorage.setItem('bs-client-' + ID, CLIENT); }
+  const CLIENT = localStorage.getItem('bs-client-' + ID) || crypto.randomUUID();
+  localStorage.setItem('bs-client-' + ID, CLIENT);
 
-  let S = null, lastJson = '', peopleKey = null, editing = null;
-  const api = async (method, path, body) => {
+  // S is set by the first refresh, before anything reads it.
+  let S = null as unknown as State, lastJson = '', peopleKey: string | null = null, editing: number | null = null;
+  const api = async (method: string, path: string, body?: unknown): Promise<Json> => {
     const r = await fetch(BASE + '/api/s/' + ID + path, {
       method, body: body ? JSON.stringify(body) : undefined,
       headers: { 'x-client': CLIENT, 'x-host': HOST, 'content-type': 'application/json' },
     });
-    const j = await r.json().catch(() => ({}));
+    const j = await r.json().catch(() => ({})) as Json;
     if (!r.ok) throw new Error(j.error || 'Error ' + r.status);
     return j;
   };
-  const act = async (fn) => { try { await fn(); $('err').textContent = ''; await refresh(true); } catch (e) { $('err').textContent = e.message; } };
+  const errMsg = (e: unknown) => e instanceof Error ? e.message : String(e);
+  const act = async (fn: () => Promise<unknown>) => { try { await fn(); $('err').textContent = ''; await refresh(true); } catch (e) { $('err').textContent = errMsg(e); } };
 
-  async function refresh(force) {
+  async function refresh(force = false) {
     try {
-      const t = JSON.stringify(await (S = await api('GET', '/state')));
+      S = await api('GET', '/state') as State;
+      const t = JSON.stringify(S);
       $('fatal').textContent = '';
       if (force || t !== lastJson) { lastJson = t; render(); }
-    } catch (e) { $('fatal').textContent = e.message; }
+    } catch (e) { $('fatal').textContent = errMsg(e); }
   }
 
   $('addPerson').onsubmit = e => {
@@ -163,19 +81,18 @@ if (!m) {
 
   // --- share inputs -------------------------------------------------
   // Percent math is done in hundredths so the total is always exactly 100.
-  const shareEls = () => S.people.map((p, i) => $('sh' + i));
-  let touched = new Set(); // indexes the user typed into by hand
-  const fmt = h => String(h / 100);
-  function spread(total, idxs) { // split `total` hundredths over idxs; last one takes the leftover
+    let touched = new Set<number>(); // indexes the user typed into by hand
+  const fmt = (h: number) => String(h / 100);
+  function spread(total: number, idxs: number[]) { // split `total` hundredths over idxs; last one takes the leftover
     const base = Math.floor(total / idxs.length);
     idxs.forEach((i, k) => { $('sh' + i).value = fmt(k === idxs.length - 1 ? total - base * (idxs.length - 1) : base); $('sh' + i).classList.remove('auto'); });
   }
   function evenSplit() { touched = new Set(); if (S.people.length) spread(10000, S.people.map((_, i) => i)); }
   function remainderSplit() {
     const idxs = S.people.map((_, i) => i), manual = idxs.filter(i => touched.has(i)), rest = idxs.filter(i => !touched.has(i));
-    if (!rest.length) return $('err').textContent = 'Every person has a number already.';
+    if (!rest.length) { $('err').textContent = 'Every person has a number already.'; return; }
     const left = 10000 - manual.reduce((t, i) => t + Math.round((+$('sh' + i).value || 0) * 100), 0);
-    if (left < 0) return $('err').textContent = 'Typed percents are over 100.';
+    if (left < 0) { $('err').textContent = 'Typed percents are over 100.'; return; }
     $('err').textContent = ''; spread(left, rest);
   }
   function wireShares() {
@@ -194,8 +111,8 @@ if (!m) {
 
   $('addExp').onsubmit = e => {
     e.preventDefault();
-    const shares = {};
-    S.people.forEach((p, i) => shares[p] = +$('sh' + i).value || 0);
+    const shares: Shares = {};
+    S.people.forEach((p, i) => { shares[p] = +$('sh' + i).value || 0; });
     const body = { desc: $('desc').value.trim(), payer: $('payer').value, amount: +$('amount').value, shares };
     const id = editing;
     act(async () => {
@@ -211,30 +128,30 @@ if (!m) {
   $('undo').onclick = () => act(() => api('POST', '/undo'));
   $('redo').onclick = () => act(() => api('POST', '/redo'));
 
-  function startEdit(x) {
+  function startEdit(x: Expense) {
     editing = x.id;
-    $('desc').value = x.desc; $('amount').value = x.amount; $('payer').value = x.payer;
+    $('desc').value = x.desc; $('amount').value = String(x.amount); $('payer').value = x.payer;
     touched = new Set(S.people.map((_, i) => i));
-    S.people.forEach((p, i) => { $('sh' + i).value = x.shares[p] || 0; $('sh' + i).classList.remove('auto'); });
+    S.people.forEach((p, i) => { $('sh' + i).value = String(x.shares[p] || 0); $('sh' + i).classList.remove('auto'); });
     $('submitExp').textContent = 'Save changes'; $('cancelEdit').hidden = false;
     $('addExp').scrollIntoView({ behavior: 'smooth', block: 'start' });
     $('desc').focus({ preventScroll: true });
   }
 
-  let openPop = null;
-  document.addEventListener('click', e => { if (openPop !== null && !e.target.closest('.t')) { openPop = null; render(); } });
+  let openPop: number | null = null;
+  document.addEventListener('click', e => { if (openPop !== null && !(e.target as Element).closest('.t')) { openPop = null; render(); } });
 
-  let toastT;
-  const toast = msg => { $('toast').textContent = msg; $('toast').hidden = false; clearTimeout(toastT); toastT = setTimeout(() => $('toast').hidden = true, 1500); };
-  const copy = (text, msg) => navigator.clipboard.writeText(text).then(() => toast(msg), () => prompt('Copy this link:', text));
+  let toastT: ReturnType<typeof setTimeout> | undefined;
+  const toast = (msg: string) => { $('toast').textContent = msg; $('toast').hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { $('toast').hidden = true; }, 1500); };
+  const copy = (text: string, msg: string) => navigator.clipboard.writeText(text).then(() => toast(msg), () => prompt('Copy this link:', text));
 
   // Header tools: wired once, they read the current state when clicked.
   $('tools').hidden = false;
   const closeMenu = () => { $('menu').hidden = true; $('more').setAttribute('aria-expanded', 'false'); };
   $('more').onclick = e => { e.stopPropagation(); const open = $('menu').hidden; $('menu').hidden = !open; $('more').setAttribute('aria-expanded', String(open)); };
-  document.addEventListener('click', e => { if (!e.target.closest('.menuwrap')) closeMenu(); });
+  document.addEventListener('click', e => { if (!(e.target as Element).closest('.menuwrap')) closeMenu(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenu(); });
-  const download = (text, type, ext) => {
+  const download = (text: string, type: string, ext: string) => {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([text], { type }));
     a.download = ((S.name || 'bill-split').replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '') || 'bill-split') + '-' + new Date().toISOString().slice(0, 10) + '.' + ext;
@@ -244,18 +161,18 @@ if (!m) {
   $('csv').onclick = () => { closeMenu(); download(toCsv(S.people, S.expenses, S.complete), 'text/csv', 'csv'); };
   $('json').onclick = () => { closeMenu(); download(toBackup(S.name, S.people, S.expenses, S.complete), 'application/json', 'json'); };
   $('ch').onclick = () => { closeMenu(); copy(location.origin + BASE + '/s/' + ID + '?host=' + HOST, 'Host link copied. Keep it private.'); };
-  $('imp').onclick = () => { closeMenu(); if (S.complete) return alert('Reopen the split before importing.'); $('impFile').click(); };
-  $('impFile').onchange = async e => {
-    const f = e.target.files[0]; e.target.value = '';
+  $('imp').onclick = () => { closeMenu(); if (S.complete) { alert('Reopen the split before importing.'); return; } $('impFile').click(); };
+  $('impFile').onchange = async () => {
+    const input = $('impFile'), f = input.files?.[0]; input.value = '';
     if (!f) return;
     try {
       const d = parseBackup(await f.text());
       if (!confirm(`Replace everything in this split with ${d.people.length} people and ${d.expenses.length} expenses from ${f.name}? Undo history is cleared.`)) return;
       await api('POST', '/import', d); await refresh(true);
-    } catch (err) { alert(err.message); }
+    } catch (err) { alert(errMsg(err)); }
   };
 
-  function popHtml(x) {
+  function popHtml(x: Expense) {
     const rows = S.people.filter(p => x.shares[p] > 0).map(p => `<div>${esc(p)}: ${x.shares[p]}% ($${(x.amount * x.shares[p] / 100).toFixed(2)})</div>`).join('');
     return `<div class="pop">${rows}</div>`;
   }
@@ -271,7 +188,7 @@ if (!m) {
       if (S.isHost) $('keep').onclick = () => act(() => api('POST', '/extend'));
     }
     $('role').textContent = S.isHost ? 'You are the host. You can edit or delete any expense.' : 'You can add expenses and edit or delete your own.';
-    document.querySelectorAll('.hostOnly').forEach(el => el.hidden = !S.isHost);
+    document.querySelectorAll<HTMLElement>('.hostOnly').forEach(el => { el.hidden = !S.isHost; });
 
     $('people').innerHTML = S.people.map((p, i) =>
       `<span>${esc(p)} ${locked || !S.isHost ? '' : `<button data-rp="${i}">x</button>`}</span>`).join('') || 'Add some people first.';
@@ -302,15 +219,12 @@ if (!m) {
       (settle(balances(S.people, S.expenses)).map(t => `<li>${esc(t.from)} pays ${esc(t.to)} ${money(t.cents)}</li>`).join('') || '<li>Nobody owes anything.</li>') +
       '</ul></div>' : (S.isHost ? '' : '<div class="note">The host will mark the split complete to show who pays whom.</div>');
 
-    document.querySelectorAll('[data-pv]').forEach(b => b.onclick = e => { e.stopPropagation(); openPop = openPop === +b.dataset.pv ? null : +b.dataset.pv; render(); });
-    document.querySelectorAll('[data-rp]').forEach(b => b.onclick = () => act(() => api('DELETE', '/people/' + encodeURIComponent(S.people[b.dataset.rp]))));
-    document.querySelectorAll('[data-rx]').forEach(b => b.onclick = () => act(() => api('DELETE', '/expenses/' + b.dataset.rx)));
-    document.querySelectorAll('[data-ex]').forEach(b => b.onclick = () => startEdit(S.expenses.find(x => x.id == b.dataset.ex)));
+    document.querySelectorAll<HTMLElement>('[data-pv]').forEach(b => { b.onclick = e => { e.stopPropagation(); const id = Number(b.dataset.pv); openPop = openPop === id ? null : id; render(); }; });
+    document.querySelectorAll<HTMLElement>('[data-rp]').forEach(b => { b.onclick = () => act(() => api('DELETE', '/people/' + encodeURIComponent(S.people[Number(b.dataset.rp)]))); });
+    document.querySelectorAll<HTMLElement>('[data-rx]').forEach(b => { b.onclick = () => act(() => api('DELETE', '/expenses/' + b.dataset.rx)); });
+    document.querySelectorAll<HTMLElement>('[data-ex]').forEach(b => { b.onclick = () => { const x = S.expenses.find(x => x.id === Number(b.dataset.ex)); if (x) startEdit(x); }; });
   }
 
   refresh(true);
   setInterval(() => { if (!document.hidden) refresh(); }, 3000);
 }
-</script>
-</body>
-</html>

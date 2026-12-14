@@ -3,16 +3,20 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "postinstall": "wrangler types",
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "test": "astro build && node test/bill-splitter.smoke.mjs",
+    "typecheck": "tsc --noEmit",
+    "cf-typegen": "wrangler types",
+    "test": "npm run typecheck && astro build && node test/bill-splitter.smoke.mts",
     "deploy": "astro build && wrangler deploy"
   },
   "dependencies": {
     "astro": "^5.0.0"
   },
   "devDependencies": {
+    "typescript": "^5.9.3",
     "wrangler": "^4.86.0"
   }
 }

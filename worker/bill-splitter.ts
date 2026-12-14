@@ -1,18 +1,36 @@
 import { DurableObject } from "cloudflare:workers";
 
+type Shares = Record<string, number>;
+interface CleanExpense { desc: string; payer: string; amount: number; shares: Shares }
+interface Expense extends CleanExpense { id: number; owner: string }
+type Op =
+  | { t: "addExp"; exp: Expense; idx: number }
+  | { t: "delExp"; id: number }
+  | { t: "putExp"; exp: Expense }
+  | { t: "addPerson"; name: string }
+  | { t: "delPerson"; name: string };
+interface HistoryEntry { actor: string; label: string; undo: Op; redo: Op }
+interface SplitState {
+  id: string; hostToken: string; name: string; people: string[]; expenses: Expense[];
+  complete: boolean; next: number; undo: HistoryEntry[]; redo: HistoryEntry[]; expiresAt?: number;
+}
+type Body = Record<string, any>;
+// wrangler types leaves the Durable Object namespaces untyped, so spell them out here.
+export interface AppEnv { ASSETS: Fetcher; SPLIT: DurableObjectNamespace<Split>; REGISTRY: DurableObjectNamespace<Registry> }
+
 const TTL_MS = 90 * 24 * 3600 * 1000; // a split is deleted after 90 days with no changes
-const nameKey = n => String(n || "").trim().toLowerCase().replace(/\s+/g, " ");
-const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json" } });
-const rand = n => { const b = new Uint8Array(n); crypto.getRandomValues(b); return [...b].map(x => (x % 36).toString(36)).join(""); };
+const nameKey = (n: unknown) => String(n || "").trim().toLowerCase().replace(/\s+/g, " ");
+const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json" } });
+const rand = (n: number) => { const b = new Uint8Array(n); crypto.getRandomValues(b); return [...b].map(x => (x % 36).toString(36)).join(""); };
 
 // Validate one expense against a list of people. Returns an error string or the clean expense.
-function check(body, people) {
+function check(body: Body, people: string[]): string | CleanExpense {
   const desc = String(body.desc || "").trim().slice(0, 100);
   const amount = Number(body.amount);
   if (!desc) return "Description required.";
   if (!people.includes(body.payer)) return "Unknown payer.";
   if (!(amount >= 0.01 && amount <= 1e9)) return "Bad amount.";
-  const shares = {}; let total = 0;
+  const shares: Shares = {}; let total = 0;
   for (const p of people) {
     const v = Number((body.shares || {})[p] || 0);
     if (!(v >= 0 && v <= 100)) return "Bad percent.";
@@ -23,36 +41,39 @@ function check(body, people) {
 }
 
 // One global instance maps split name -> split id so names stay unique.
-export class Registry extends DurableObject {
-  async claim(key, id) { const cur = await this.ctx.storage.get(key); if (cur) return cur; await this.ctx.storage.put(key, id); return id; }
-  async replace(key, oldId, newId) { if ((await this.ctx.storage.get(key)) === oldId) await this.ctx.storage.put(key, newId); }
-  async release(key, id) { if ((await this.ctx.storage.get(key)) === id) await this.ctx.storage.delete(key); }
+export class Registry extends DurableObject<AppEnv> {
+  async claim(key: string, id: string): Promise<string> { const cur = await this.ctx.storage.get<string>(key); if (cur) return cur; await this.ctx.storage.put(key, id); return id; }
+  async replace(key: string, oldId: string, newId: string) { if ((await this.ctx.storage.get<string>(key)) === oldId) await this.ctx.storage.put(key, newId); }
+  async release(key: string, id: string) { if ((await this.ctx.storage.get<string>(key)) === id) await this.ctx.storage.delete(key); }
 }
 
-export class Split extends DurableObject {
-  constructor(ctx, env) {
+export class Split extends DurableObject<AppEnv> {
+  S: SplitState | null = null;
+
+  constructor(ctx: DurableObjectState, env: AppEnv) {
     super(ctx, env);
-    ctx.blockConcurrencyWhile(async () => { this.S = (await ctx.storage.get("s")) || null;
+    ctx.blockConcurrencyWhile(async () => { this.S = (await ctx.storage.get<SplitState>("s")) || null;
       if (this.S) { this.S.undo ??= []; this.S.redo ??= []; this.S.name ??= ""; } // splits made before history existed
     });
   }
 
   async save() {
+    if (!this.S) return;
     this.S.expiresAt = Date.now() + TTL_MS;
     await this.ctx.storage.put("s", this.S);
     await this.ctx.storage.setAlarm(Date.now() + TTL_MS);
   }
 
   // Latest history entry the caller may use: their own, or any if they are the host.
-  pick(stack, client, isHost) {
+  pick(stack: HistoryEntry[], client: string, isHost: boolean) {
     for (let i = stack.length - 1; i >= 0; i--) if (isHost || stack[i].actor === client) return i;
     return -1;
   }
 
   // Apply one history operation. Returns an error string if it no longer fits the current state.
-  apply(op) {
-    const S = this.S;
-    const fits = e => S.people.includes(e.payer) && Object.keys(e.shares).every(p => S.people.includes(p) || !e.shares[p]);
+  apply(op: Op): string | null {
+    const S = this.S!;
+    const fits = (e: Expense) => S.people.includes(e.payer) && Object.keys(e.shares).every(p => S.people.includes(p) || !e.shares[p]);
     const gone = "That change can't be applied any more; something it relied on was changed.";
     switch (op.t) {
       case "addExp":
@@ -81,10 +102,10 @@ export class Split extends DurableObject {
     await this.ctx.storage.deleteAll(); this.S = null;
   }
 
-  async fetch(req) {
+  async fetch(req: Request) {
     const url = new URL(req.url);
     const path = url.pathname.replace(/^\/api\/s\/[^/]+/, "") || "/";
-    const body = req.method === "GET" || req.method === "DELETE" ? {} : await req.json().catch(() => ({}));
+    const body: Body = req.method === "GET" || req.method === "DELETE" ? {} : await req.json<Body>().catch((): Body => ({}));
     if (path === "/init" && req.method === "POST" && !this.S) {
       this.S = {
         id: url.pathname.split("/")[3], hostToken: rand(24), name: String(body.name || "").trim().slice(0, 60),
@@ -99,11 +120,11 @@ export class Split extends DurableObject {
     const client = (req.headers.get("x-client") || "").slice(0, 64);
     const isHost = !!req.headers.get("x-host") && req.headers.get("x-host") === this.S.hostToken;
     const S = this.S;
-    const bad = m => json({ error: m }, 400);
+    const bad = (m: string) => json({ error: m }, 400);
     const locked = () => json({ error: "Split is complete. Host must reopen it." }, 409);
 
     if (path === "/state" && req.method === "GET") {
-      const next = st => { const i = this.pick(st, client, isHost); return i < 0 ? null : st[i].label; };
+      const next = (st: HistoryEntry[]) => { const i = this.pick(st, client, isHost); return i < 0 ? null : st[i].label; };
       return json({
         isHost, name: S.name, expiresAt: S.expiresAt, people: S.people, complete: S.complete,
         undo: next(S.undo), redo: next(S.redo),
@@ -144,7 +165,7 @@ export class Split extends DurableObject {
     }
 
     // Record a change the caller just made so it can be undone. A new change drops that caller's redo entries.
-    const log = (label, undo, redo) => {
+    const log = (label: string, undo: Op, redo: Op) => {
       S.redo = S.redo.filter(e => e.actor !== client);
       S.undo.push({ actor: client, label, undo, redo });
       if (S.undo.length > 50) S.undo.shift();
@@ -154,9 +175,9 @@ export class Split extends DurableObject {
       if (!isHost) return json({ error: "Host only." }, 403);
       if (!Array.isArray(body.people) || !Array.isArray(body.expenses)) return bad("Bad file.");
       if (body.people.length > 30 || body.expenses.length > 500) return bad("Too many people or expenses.");
-      const names = body.people.map(n => String(n).trim().slice(0, 40));
+      const names: string[] = body.people.map((n: unknown) => String(n).trim().slice(0, 40));
       if (names.some(n => !n) || new Set(names).size !== names.length) return bad("People must have unique names.");
-      const out = [];
+      const out: Expense[] = [];
       for (let i = 0; i < body.expenses.length; i++) {
         const v = check(body.expenses[i] || {}, names);
         if (typeof v === "string") return bad(`Expense ${i + 1}: ${v}`);
@@ -196,7 +217,7 @@ export class Split extends DurableObject {
       if (!client) return bad("Missing client id.");
       if (S.expenses.length >= 500) return bad("Too many expenses.");
       const v = validate(); if (typeof v === "string") return bad(v);
-      const exp = { id: S.next++, owner: client, ...v };
+      const exp: Expense = { id: S.next++, owner: client, ...v };
       this.apply({ t: "addExp", exp, idx: S.expenses.length });
       log("add " + exp.desc, { t: "delExp", id: exp.id }, { t: "addExp", exp, idx: S.expenses.length - 1 });
       await this.save();
@@ -216,7 +237,7 @@ export class Split extends DurableObject {
       }
       if (req.method === "PUT") {
         const v = validate(); if (typeof v === "string") return bad(v);
-        const exp = { id: old.id, owner: old.owner, ...v };
+        const exp: Expense = { id: old.id, owner: old.owner, ...v };
         this.apply({ t: "putExp", exp });
         log("edit " + exp.desc, { t: "putExp", exp: old }, { t: "putExp", exp });
         await this.save(); return json({ ok: true });
@@ -229,14 +250,14 @@ export class Split extends DurableObject {
 // Called by worker/index.js for /bill-splitter/api/*. The app's routes are written without the prefix.
 export const PREFIX = "/bill-splitter";
 export default {
-  async fetch(req, env) {
+  async fetch(req: Request, env: AppEnv) {
     let url = new URL(req.url);
     if (url.pathname.startsWith(PREFIX + "/")) {
       url.pathname = url.pathname.slice(PREFIX.length);
       req = new Request(url, req);
     }
     if (url.pathname === "/api/create" && req.method === "POST") {
-      const { name = "", reset, hostToken } = await req.json().catch(() => ({}));
+      const { name = "", reset, hostToken } = await req.json<Body>().catch((): Body => ({}));
       const clean = String(name).trim().slice(0, 60), key = nameKey(clean);
       const id = rand(12);
       const reg = env.REGISTRY.getByName("registry");
@@ -244,7 +265,7 @@ export default {
         const cur = await reg.claim(key, id);
         if (cur !== id) { // name already has an owner
           const old = env.SPLIT.getByName(cur);
-          const alive = (await (await old.fetch(new Request(`https://do/api/s/${cur}/exists`))).json()).exists;
+          const alive = ((await (await old.fetch(new Request(`https://do/api/s/${cur}/exists`))).json()) as { exists: boolean }).exists;
           if (alive) {
             if (!reset) return json({ taken: true, id: cur, name: clean }, 409);
             const d = await old.fetch(new Request(`https://do/api/s/${cur}/destroy`, { method: "POST", headers: { "x-host": String(hostToken || "") } }));
@@ -254,7 +275,7 @@ export default {
         }
       }
       const r = await env.SPLIT.getByName(id).fetch(new Request(`https://do/api/s/${id}/init`, { method: "POST", body: JSON.stringify({ name: clean }) }));
-      const { hostToken: token } = await r.json();
+      const { hostToken: token } = await r.json<{ hostToken: string }>();
       return json({ id, hostToken: token });
     }
     const m = url.pathname.match(/^\/api\/s\/([a-z0-9]{12})(\/.*)?$/);
