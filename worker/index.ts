@@ -1,8 +1,8 @@
-import bill from "./bill-splitter.js";
-export { Split, Registry } from "./bill-splitter.js";
+import bill, { type AppEnv } from "./bill-splitter.ts";
+export { Split, Registry } from "./bill-splitter.ts";
 
 export default {
-  async fetch(req, env) {
+  async fetch(req: Request, env: AppEnv) {
     const { pathname } = new URL(req.url);
     if (pathname.startsWith("/bill-splitter/api/")) return bill.fetch(req, env);
     // A split link is a page route. Serve the app shell; its script reads the id from the URL.

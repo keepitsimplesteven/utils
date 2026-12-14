@@ -1,0 +1,103 @@
+---
+// Bill Splitter page. The markup is static; src/apps/bill-splitter/client.ts drives it.
+---
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bill Splitter</title>
+<style is:global>
+  body{font:16px system-ui,sans-serif;max-width:720px;margin:2rem auto;padding:0 1rem}
+  input,select,button{font:inherit;padding:.3rem .5rem;margin:.15rem 0}
+  table{border-collapse:collapse;width:100%;margin:.5rem 0}
+  td,th{border-bottom:1px solid #8884;padding:.3rem;text-align:left}
+  .row{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center}
+  .err{color:#c00}
+  .done{background:#2a82;padding:.5rem 1rem;border-radius:6px}
+  .pop{position:absolute;z-index:5;background:Canvas;color:CanvasText;border:1px solid #8886;border-radius:6px;padding:.4rem .7rem;box-shadow:0 2px 8px #0004;font-size:.9rem;white-space:nowrap}
+  .title{background:none;border:0;padding:0;margin:0;font:inherit;text-decoration:underline dotted;cursor:pointer;color:inherit}
+  td.t{position:relative}
+  input.auto::placeholder{color:#8888}
+  .note{background:#8882;padding:.5rem 1rem;border-radius:6px;font-size:.9rem}
+  header{display:flex;align-items:center;gap:.5rem}
+  header h1{flex:1;margin:.5rem 0}
+  .icon{background:none;border:1px solid #8885;border-radius:8px;width:2.5rem;height:2.5rem;padding:0;display:inline-grid;place-items:center;cursor:pointer;color:inherit}
+  .icon svg{width:1.25rem;height:1.25rem}
+  .menuwrap{position:relative}
+  .menu{position:absolute;right:0;top:calc(100% + .3rem);z-index:10;background:Canvas;color:CanvasText;border:1px solid #8886;border-radius:8px;box-shadow:0 4px 14px #0004;min-width:14rem;padding:.3rem 0}
+  .menu button{display:block;width:100%;text-align:left;background:none;border:0;padding:.55rem 1rem;margin:0;color:inherit;cursor:pointer}
+  .menu button:hover{background:#8882}
+  .menu [hidden]{display:none}
+  .menu hr{border:0;border-top:1px solid #8884;margin:.3rem 0}
+  #toast{position:fixed;left:50%;bottom:1.5rem;transform:translateX(-50%);background:CanvasText;color:Canvas;padding:.5rem 1rem;border-radius:6px}
+  .split-btns{margin:.4rem 0}
+  #submitExp{font-size:1.1rem;padding:.6rem 1.4rem;margin-top:1rem;font-weight:600}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">Bill Splitter</h1>
+  <span id="tools" hidden>
+    <button class="icon" id="cs" title="Copy share link" aria-label="Copy share link">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.5-1.5"/></svg>
+    </button>
+    <span class="menuwrap">
+      <button class="icon" id="more" title="More" aria-label="More options" aria-haspopup="true" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>
+      </button>
+      <div class="menu" id="menu" role="menu" hidden>
+        <button id="csv" role="menuitem">Download CSV</button>
+        <button id="json" role="menuitem">Download JSON backup</button>
+        <hr class="hostOnly">
+        <button id="imp" class="hostOnly" role="menuitem">Import CSV/JSON</button>
+        <button id="ch" class="hostOnly" role="menuitem">Copy host link (keep private)</button>
+      </div>
+    </span>
+  </span>
+</header>
+<input type="file" id="impFile" accept=".csv,.json,text/csv,application/json" hidden>
+<div id="toast" hidden></div>
+
+<div id="landing" hidden>
+  <p>Make a split, then share the link so everyone can add what they paid.</p>
+  <form id="createForm" class="row"><input id="sname" placeholder="Name this split (e.g. Lake trip)" maxlength="60"><button>Create a new split</button></form>
+  <p class="err" id="cerr"></p>
+  <div id="taken" class="note" hidden></div>
+</div>
+
+<div id="app" hidden>
+  <p id="role"></p>
+  <p id="fatal" class="err"></p>
+  <div id="expiry" class="note" hidden></div>
+
+  <h2>People</h2>
+  <div class="row" id="people"></div>
+  <form id="addPerson" class="row"><input id="pname" placeholder="Name" required><button>Add person</button></form>
+
+  <h2>Expenses</h2>
+  <div class="row" id="hist"><button id="undo">Undo</button><button id="redo">Redo</button></div>
+  <form id="addExp">
+    <div class="row">
+      <input id="desc" placeholder="What for" required>
+      <select id="payer"></select>
+      <input id="amount" type="number" inputmode="decimal" step="0.01" min="0.01" placeholder="Amount" required>
+    </div>
+    <div>Who owes it (% each, must total 100):</div>
+    <div class="row" id="shares"></div>
+    <div class="row split-btns"><button type="button" id="evenBtn">Split evenly</button><button type="button" id="remBtn" hidden>Split remainder evenly</button></div>
+    <div class="row"><button id="submitExp">Add expense</button> <button type="button" id="cancelEdit" hidden>Cancel edit</button></div>
+    <span id="err" class="err"></span>
+  </form>
+  <table id="exps"></table>
+
+  <h2>Result</h2>
+  <button id="complete" hidden></button>
+  <div id="result"></div>
+</div>
+
+<script>
+  import "../../apps/bill-splitter/client.ts";
+</script>
+</body>
+</html>

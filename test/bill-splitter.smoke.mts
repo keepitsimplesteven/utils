@@ -1,12 +1,14 @@
 import { unstable_dev } from "wrangler";
 const RUN = Math.random().toString(36).slice(2, 8); // names are unique and local state persists between runs
-const w = await unstable_dev("worker/index.js", { config: "wrangler.jsonc", local: true, experimental: { disableExperimentalWarning: true } });
-const ok = (c, m) => { if (!c) { console.error("FAIL", m); process.exitCode = 1; } else console.log("ok", m); };
-const call = async (id, method, path, body, h = {}) => {
-  const r = await w.fetch(`/bill-splitter/api/s/${id}${path}`, { method, body: body && JSON.stringify(body), headers: h });
-  return [r.status, await r.json()];
+const w = await unstable_dev("worker/index.ts", { config: "wrangler.jsonc", local: true, experimental: { disableExperimentalWarning: true } });
+// The smoke test checks many fields of loose JSON, so responses are untyped on purpose.
+type J = any;
+const ok = (c: unknown, m: string) => { if (!c) { console.error("FAIL", m); process.exitCode = 1; } else console.log("ok", m); };
+const call = async (id: string, method: string, path: string, body?: unknown, h: Record<string, string> = {}): Promise<[number, J]> => {
+  const r = await w.fetch(`/bill-splitter/api/s/${id}${path}`, { method, body: body == null ? undefined : JSON.stringify(body), headers: h });
+  return [r.status, await r.json() as J];
 };
-const { id, hostToken } = await (await w.fetch("/bill-splitter/api/create", { method: "POST", body: JSON.stringify({ name: "Lake trip " + RUN }) })).json();
+const { id, hostToken } = await (await w.fetch("/bill-splitter/api/create", { method: "POST", body: JSON.stringify({ name: "Lake trip " + RUN }) })).json() as J;
 const H = { "x-host": hostToken, "x-client": "h" }, A = { "x-client": "a" }, B = { "x-client": "b" };
 for (const n of ["Ann", "Bob"]) await call(id, "POST", "/people", { name: n }, A);
 const ex = { desc: "dinner", payer: "Ann", amount: 20, shares: { Ann: 50, Bob: 50 } };
@@ -52,19 +54,19 @@ ok(st.expenses.length === 2 && st.expenses[0].id === aid, "restored at original 
 ok((await call(id, "POST", "/complete", { complete: true }, H))[0] === 200 && (await call(id, "POST", "/undo", null, H))[0] === 409, "no undo while complete");
 // unique names
 const c1 = await w.fetch("/bill-splitter/api/create", { method: "POST", body: JSON.stringify({ name: "Trip A " + RUN }) });
-const t1 = await c1.json();
+const t1 = await c1.json() as J;
 const c2 = await w.fetch("/bill-splitter/api/create", { method: "POST", body: JSON.stringify({ name: "  trip   a  " + RUN }) });
-const t2 = await c2.json();
+const t2 = await c2.json() as J;
 ok(c2.status === 409 && t2.taken && t2.id === t1.id, "duplicate name (case/space-insensitive) refused, points to existing");
 const c3 = await w.fetch("/bill-splitter/api/create", { method: "POST", body: JSON.stringify({ name: "Trip A " + RUN, reset: true, hostToken: "wrong" }) });
 ok(c3.status === 403, "reset with wrong host key refused");
 ok((await call(t1.id, "GET", "/state", null, A))[0] === 200, "old split survives failed reset");
 const c4 = await w.fetch("/bill-splitter/api/create", { method: "POST", body: JSON.stringify({ name: "Trip A " + RUN, reset: true, hostToken: t1.hostToken }) });
-const t4 = await c4.json();
+const t4 = await c4.json() as J;
 ok(c4.status === 200 && t4.id !== t1.id, "reset with host key makes a new split");
 ok((await call(t1.id, "GET", "/state", null, A))[0] === 404, "old split is gone");
 const c5 = await w.fetch("/bill-splitter/api/create", { method: "POST", body: JSON.stringify({ name: "Trip A " + RUN }) });
-ok(c5.status === 409 && (await c5.json()).id === t4.id, "name now belongs to the new split");
+ok(c5.status === 409 && ((await c5.json()) as J).id === t4.id, "name now belongs to the new split");
 [, st] = await call(t4.id, "GET", "/state", null, A);
 ok(st.expiresAt - Date.now() > 89 * 864e5, "expiry is ~90 days out");
 ok((await call(t4.id, "POST", "/extend", null, A))[0] === 403, "only host can extend");

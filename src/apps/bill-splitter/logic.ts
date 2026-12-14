@@ -1,6 +1,11 @@
 // Money is in integer cents. shares = {name: percent}.
-function balances(people, expenses) {
-  const bal = Object.fromEntries(people.map(p => [p, 0]));
+export type Shares = Record<string, number>;
+export interface ExpenseInput { desc: string; payer: string; amount: number; shares: Shares }
+export interface Transfer { from: string; to: string; cents: number }
+export type Balances = Record<string, number>;
+
+export function balances(people: string[], expenses: ExpenseInput[]): Balances {
+  const bal: Balances = Object.fromEntries(people.map(p => [p, 0]));
   for (const e of expenses) {
     const cents = Math.round(e.amount * 100);
     bal[e.payer] += cents;
@@ -17,10 +22,10 @@ function balances(people, expenses) {
 }
 
 // Greedy: biggest debtor pays biggest creditor. Returns [{from, to, cents}].
-function settle(bal) {
-  const d = Object.entries(bal).filter(([, v]) => v < 0).map(([n, v]) => [n, -v]).sort((a, b) => b[1] - a[1]);
+export function settle(bal: Balances): Transfer[] {
+  const d = Object.entries(bal).filter(([, v]) => v < 0).map(([n, v]): [string, number] => [n, -v]).sort((a, b) => b[1] - a[1]);
   const c = Object.entries(bal).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
-  const out = [];
+  const out: Transfer[] = [];
   while (d.length && c.length) {
     const x = Math.min(d[0][1], c[0][1]);
     out.push({ from: d[0][0], to: c[0][0], cents: x });
@@ -33,10 +38,10 @@ function settle(bal) {
 }
 
 // CSV backup: one row per expense, a percent column per person, then who-pays-whom when complete.
-function toCsv(people, expenses, complete) {
+export function toCsv(people: string[], expenses: ExpenseInput[], complete: boolean): string {
   // Quote every field; prefix formula characters so spreadsheets don't run them.
-  const f = v => { v = String(v); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
-  const row = a => a.map(f).join(",");
+  const f = (x: unknown) => { let v = String(x); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
+  const row = (a: unknown[]) => a.map(f).join(",");
   const lines = [row(["Description", "Paid by", "Amount", ...people.map(p => p + " %")])];
   for (const e of expenses) lines.push(row([e.desc, e.payer, e.amount.toFixed(2), ...people.map(p => e.shares[p] || 0)]));
   if (complete) {
@@ -47,21 +52,21 @@ function toCsv(people, expenses, complete) {
 }
 
 // JSON backup: everything needed to rebuild the split.
-function toBackup(name, people, expenses, complete) {
+export function toBackup(name: string, people: string[], expenses: ExpenseInput[], complete: boolean): string {
   return JSON.stringify({ app: "bill-splitter", version: 1, name, complete, people,
     expenses: expenses.map(({ desc, payer, amount, shares }) => ({ desc, payer, amount, shares })) }, null, 2);
 }
 
 // Parse a CSV made by toCsv (or a JSON backup) into { people, expenses }. Throws Error with a readable message.
-function parseBackup(text) {
-  text = String(text).replace(/^\ufeff/, "");
+export function parseBackup(input: string): { people: string[]; expenses: ExpenseInput[] } {
+  const text = String(input).replace(/^\ufeff/, "");
   if (text.trim()[0] === "{") {
     let j; try { j = JSON.parse(text); } catch { throw new Error("That JSON file is not valid."); }
     if (!Array.isArray(j.people) || !Array.isArray(j.expenses)) throw new Error("That JSON file is not a bill-splitter backup.");
     return { people: j.people, expenses: j.expenses };
   }
   // CSV, with quoted fields
-  const rows = []; let row = [], cur = "", q = false;
+  const rows: string[][] = []; let row: string[] = [], cur = "", q = false;
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
     if (q) { if (c === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += c; }
@@ -71,16 +76,16 @@ function parseBackup(text) {
     else cur += c;
   }
   if (cur || row.length) { row.push(cur); rows.push(row); }
-  const un = v => /^'[=+\-@\t\r]/.test(v) ? v.slice(1) : v;
+  const un = (v: string) => /^'[=+\-@\t\r]/.test(v) ? v.slice(1) : v;
   const head = (rows[0] || []).map(un);
   if (head[0] !== "Description" || head[1] !== "Paid by" || head[2] !== "Amount" || head.length < 4)
     throw new Error("That CSV does not look like a bill-splitter export.");
   const people = head.slice(3).map(h => h.replace(/ %$/, ""));
-  const expenses = [];
+  const expenses: ExpenseInput[] = [];
   for (let r = 1; r < rows.length; r++) {
     const c = rows[r].map(un);
     if (c.every(x => x === "")) break; // blank line: the who-pays-whom part follows, skip it
-    const shares = {};
+    const shares: Shares = {};
     people.forEach((p, i) => { shares[p] = c[3 + i] === "" || c[3 + i] === undefined ? 0 : Number(c[3 + i]); });
     const amount = Number(c[2]);
     if (isNaN(amount) || Object.values(shares).some(isNaN)) throw new Error(`Row ${r}: a number is not valid.`);
@@ -89,4 +94,3 @@ function parseBackup(text) {
   return { people, expenses };
 }
 
-if (typeof module !== 'undefined') module.exports = { balances, settle, toCsv, toBackup, parseBackup };
