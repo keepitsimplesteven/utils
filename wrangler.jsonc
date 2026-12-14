@@ -5,6 +5,10 @@
   "main": "worker/index.ts",
   "compatibility_date": "2025-01-01",
 
+  // Keep the workers.dev URL and PR preview URLs on. Left out, a deploy can turn them off.
+  "workers_dev": true,
+  "preview_urls": true,
+
   // Serve the site at utils.stevenalbers.com. Wrangler creates the DNS record and certificate.
   "routes": [{ "pattern": "utils.stevenalbers.com", "custom_domain": true }],
 
