@@ -27,5 +27,15 @@
     { "tag": "v2", "new_sqlite_classes": ["Registry"] }
   ],
 
+  // Previews do not inherit bindings. Repeat each Durable Object binding here; every preview gets its own empty storage.
+  "previews": {
+    "durable_objects": {
+      "bindings": [
+        { "name": "SPLIT", "class_name": "Split" },
+        { "name": "REGISTRY", "class_name": "Registry" }
+      ]
+    }
+  },
+
   "observability": { "enabled": true }
 }

@@ -4,5 +4,11 @@
     "name": "Bill Splitter",
     "blurb": "Split shared expenses with a link.",
     "icon": "💸"
+  },
+  {
+    "slug": "unit-converter",
+    "name": "Unit Converter",
+    "blurb": "Convert length, mass, temperature, volume and more.",
+    "icon": "📏"
   }
 ]
