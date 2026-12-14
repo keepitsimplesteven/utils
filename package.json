@@ -9,7 +9,7 @@
     "preview": "astro preview",
     "typecheck": "tsc --noEmit",
     "cf-typegen": "wrangler types",
-    "test": "npm run typecheck && astro build && node test/bill-splitter.smoke.mts",
+    "test": "npm run typecheck && astro build && node test/unit-converter.smoke.mts && node test/bill-splitter.smoke.mts",
     "deploy": "astro build && wrangler deploy"
   },
   "dependencies": {

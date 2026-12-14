@@ -1,0 +1,60 @@
+---
+// Unit Converter page. The markup is static; src/apps/unit-converter/client.ts drives it.
+import { CATEGORIES } from "../../apps/unit-converter/units.ts";
+---
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Unit Converter</title>
+<style is:global>
+  :root{color-scheme:light dark}
+  body{font:16px system-ui,sans-serif;max-width:720px;margin:2rem auto;padding:0 1rem}
+  input,select,button{font:inherit;padding:.4rem .6rem;margin:.15rem 0}
+  nav{display:flex;flex-wrap:wrap;gap:.4rem;margin:1rem 0}
+  nav button{border:1px solid #8885;border-radius:999px;background:none;color:inherit;cursor:pointer}
+  nav button[aria-pressed="true"]{background:CanvasText;color:Canvas}
+  .row{display:grid;grid-template-columns:1fr auto 1fr;gap:.75rem;align-items:start}
+  .side{display:flex;flex-direction:column;gap:.25rem;min-width:0}
+  .side input{font-size:1.5rem;width:100%;box-sizing:border-box}
+  .side select{width:100%}
+  #swap{margin-top:.4rem;cursor:pointer}
+  .out{display:flex;gap:.4rem}
+  .out input{flex:1;min-width:0}
+  .opts{margin:.5rem 0;min-height:2.2rem}
+  @media (max-width:560px){.row{grid-template-columns:1fr}#swap{justify-self:center}}
+  #toast{position:fixed;left:50%;bottom:1.5rem;transform:translateX(-50%);background:CanvasText;color:Canvas;padding:.5rem 1rem;border-radius:6px}
+</style>
+</head>
+<body>
+<a href="/">← Utilities</a>
+<h1>Unit Converter</h1>
+<nav id="tabs" aria-label="Category">
+  {CATEGORIES.map((c) => <button type="button" data-cat={c.id} aria-pressed="false">{c.name}</button>)}
+</nav>
+<div class="opts">
+  <label id="sysWrap" hidden>System
+    <select id="sys"><option value="us">US</option><option value="imp">Imperial</option></select>
+  </label>
+</div>
+<div class="row">
+  <div class="side">
+    <input id="amount" type="text" inputmode="decimal" autocomplete="off" aria-label="Amount" value="1">
+    <select id="from" aria-label="From unit"></select>
+  </div>
+  <button type="button" id="swap" aria-label="Swap units" title="Swap units">⇄</button>
+  <div class="side">
+    <div class="out">
+      <input id="result" type="text" readonly aria-label="Result" aria-live="polite">
+      <button type="button" id="copy" aria-label="Copy result" title="Copy result">Copy</button>
+    </div>
+    <select id="to" aria-label="To unit"></select>
+  </div>
+</div>
+<div id="toast" hidden></div>
+<script>
+  import "../../apps/unit-converter/client.ts";
+</script>
+</body>
+</html>
