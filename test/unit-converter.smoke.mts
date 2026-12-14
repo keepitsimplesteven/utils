@@ -1,3 +1,4 @@
+import { parseEntry } from "../src/apps/unit-converter/parse.ts";
 import { convert, format, parseAmount, pricePer } from "../src/apps/unit-converter/logic.ts";
 
 const ok = (c: unknown, m: string) => { if (!c) { console.error("FAIL", m); process.exitCode = 1; } else console.log("ok", m); };
@@ -32,3 +33,23 @@ ok(format(pricePer("mass", "lb", "oz", 1, 16)) === "1", "16 for 1 lb -> 1 per oz
 ok(pricePer("temperature", "c", "f", 1, 5) === null, "price mode rejects temperature");
 ok(pricePer("mass", "oz", "g", 0, 5) === null && pricePer("mass", "oz", "g", 12, NaN) === null, "zero amount or bad price gives null");
 ok(near(pricePer("volume", "gal", "l", 1, 4, "imp"), 4 / 4.54609), "price follows the Imperial switch");
+
+const pe = (t: string) => JSON.stringify(parseEntry(t));
+const want = (t: string, o: object) => ok(pe(t) === JSON.stringify({ kind: "ok", ...o }), `parse "${t}"`);
+want("9.99 per oz to g", { cat: "mass", from: "oz", to: "g", amount: 1, price: 9.99 });
+want("$5 for 12 oz in g", { cat: "mass", from: "oz", to: "g", amount: 12, price: 5, currency: "USD" });
+want("5.00 / 12oz -> g", { cat: "mass", from: "oz", to: "g", amount: 12, price: 5 });
+want("€4 for 500 g to lb", { cat: "mass", from: "g", to: "lb", amount: 500, price: 4, currency: "EUR" });
+want("5 usd per lb to oz", { cat: "mass", from: "lb", to: "oz", amount: 1, price: 5, currency: "USD" });
+want("12 oz to g", { cat: "mass", from: "oz", to: "g", amount: 12 });
+want("oz to ml", { cat: "volume", from: "floz", to: "ml" });
+want("12 fl oz to ml", { cat: "volume", from: "floz", to: "ml", amount: 12 });
+want("12 in to ft", { cat: "length", from: "in", to: "ft", amount: 12 });
+want("12 in in cm", { cat: "length", from: "in", to: "cm", amount: 12 });
+want("5 m/s to mph", { cat: "speed", from: "ms", to: "mph", amount: 5 });
+want("oz to oz", { cat: "mass", from: "oz", to: "oz" });
+ok(parseEntry("").kind === "empty", "empty text is empty");
+ok(parseEntry("9.99 per oz").kind === "partial" && parseEntry("9.99 per oz to ").kind === "partial", "no target is partial");
+ok(parseEntry("9.99 per oz to floz2").kind === "error", "unknown unit is an error");
+ok(parseEntry("oz to mi").kind === "error", "mixed kinds are an error");
+ok(parseEntry("$5 for 1 c to f").kind === "error", "price with temperature is an error");

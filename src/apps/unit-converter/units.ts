@@ -105,3 +105,52 @@ export const CATEGORIES: Category[] = [
 
 // Labels only. There are no exchange rates.
 export const CURRENCIES = ["USD", "EUR", "GBP", "CAD", "AUD", "JPY"];
+
+// Names the text entry accepts, per unit id. Matching ignores case, spaces and dots.
+const NAMES: Record<string, string[]> = {
+  mm: ["mm", "millimeter", "millimeters", "millimetre", "millimetres"],
+  cm: ["cm", "centimeter", "centimeters", "centimetre", "centimetres"],
+  m: ["m", "meter", "meters", "metre", "metres"],
+  km: ["km", "kilometer", "kilometers", "kilometre", "kilometres"],
+  in: ["in", "inch", "inches", '"'],
+  ft: ["ft", "foot", "feet", "'"],
+  yd: ["yd", "yds", "yard", "yards"],
+  mi: ["mi", "mile", "miles"],
+  mg: ["mg", "milligram", "milligrams"],
+  g: ["g", "gm", "gram", "grams"],
+  kg: ["kg", "kgs", "kilo", "kilos", "kilogram", "kilograms"],
+  oz: ["ounce", "ounces"],
+  lb: ["lb", "lbs", "pound", "pounds"],
+  st: ["st", "stone", "stones"],
+  c: ["c", "°c", "celsius"],
+  f: ["f", "°f", "fahrenheit"],
+  k: ["k", "kelvin"],
+  ml: ["ml", "milliliter", "milliliters", "millilitre", "millilitres"],
+  l: ["l", "liter", "liters", "litre", "litres"],
+  tsp: ["tsp", "teaspoon", "teaspoons"],
+  tbsp: ["tbsp", "tablespoon", "tablespoons"],
+  floz: ["floz", "fluidounce", "fluidounces"],
+  cup: ["cup", "cups"],
+  pt: ["pt", "pint", "pints"],
+  qt: ["qt", "quart", "quarts"],
+  gal: ["gal", "gallon", "gallons"],
+  ms: ["m/s", "mps"],
+  kmh: ["km/h", "kmh", "kph"],
+  mph: ["mph"],
+  kn: ["kn", "kt", "knot", "knots"],
+  s: ["s", "sec", "secs", "second", "seconds"],
+  min: ["min", "mins", "minute", "minutes"],
+  h: ["h", "hr", "hrs", "hour", "hours"],
+  day: ["day", "days"],
+  week: ["week", "weeks", "wk", "wks"],
+  m2: ["m2", "m²", "sqm"],
+  km2: ["km2", "km²"],
+  ft2: ["ft2", "ft²", "sqft"],
+  acre: ["acre", "acres"],
+  ha: ["ha", "hectare", "hectares"],
+};
+
+export const ALIASES: Record<string, string[]> = {};
+for (const [id, names] of Object.entries(NAMES)) for (const n of names) (ALIASES[n] ??= []).push(id);
+// "oz" alone means mass or volume. The text entry picks the one that fits the other unit.
+ALIASES["oz"] = ["oz", "floz"];

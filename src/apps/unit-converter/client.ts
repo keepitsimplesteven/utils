@@ -1,4 +1,5 @@
 import { CATEGORIES, CURRENCIES, type System } from "./units.ts";
+import { parseEntry } from "./parse.ts";
 import { category, convert, format, parseAmount, pricePer } from "./logic.ts";
 
 // Every id used here is in index.astro. Elements are typed as inputs, which covers the fields used (value, hidden).
@@ -98,6 +99,19 @@ $("copyPer").addEventListener("click", async () => {
 $("copy").addEventListener("click", async () => {
   if (!result.value) return;
   try { await navigator.clipboard.writeText(result.value); say("Copied"); } catch { say("Copy failed"); }
+});
+
+// A full entry replaces the inputs. Partial text and errors leave them alone.
+const nl = $("nl"), nlMsg = $("nlMsg");
+nl.addEventListener("input", () => {
+  const r = parseEntry(nl.value);
+  nlMsg.textContent = r.kind === "error" ? r.message : "";
+  if (r.kind !== "ok") return;
+  priceMode.checked = r.price !== undefined;
+  if (r.price !== undefined) price.value = String(r.price);
+  if (r.currency) cur.value = r.currency;
+  if (r.amount !== undefined) amount.value = String(r.amount);
+  setCategory(r.cat, r.from, r.to);
 });
 
 // The URL wins over saved choices, so shared links open as sent.
