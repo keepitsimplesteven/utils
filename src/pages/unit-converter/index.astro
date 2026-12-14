@@ -1,6 +1,6 @@
 ---
 // Unit Converter page. The markup is static; src/apps/unit-converter/client.ts drives it.
-import { CATEGORIES } from "../../apps/unit-converter/units.ts";
+import { CATEGORIES, CURRENCIES } from "../../apps/unit-converter/units.ts";
 ---
 <!doctype html>
 <html lang="en">
@@ -22,6 +22,8 @@ import { CATEGORIES } from "../../apps/unit-converter/units.ts";
   #swap{margin-top:.4rem;cursor:pointer}
   .out{display:flex;gap:.4rem}
   .out input{flex:1;min-width:0}
+  #unitNote{font-size:1.75rem;margin:1rem 0}
+  #unitNote button{font-size:1rem}
   .opts{margin:.5rem 0;min-height:2.2rem}
   @media (max-width:560px){.row{grid-template-columns:1fr}#swap{justify-self:center}}
   #toast{position:fixed;left:50%;bottom:1.5rem;transform:translateX(-50%);background:CanvasText;color:Canvas;padding:.5rem 1rem;border-radius:6px}
@@ -34,6 +36,12 @@ import { CATEGORIES } from "../../apps/unit-converter/units.ts";
   {CATEGORIES.map((c) => <button type="button" data-cat={c.id} aria-pressed="false">{c.name}</button>)}
 </nav>
 <div class="opts">
+  <label><input type="checkbox" id="priceMode"> Price mode</label>
+  <span id="priceWrap" hidden>
+    <input id="price" type="text" inputmode="decimal" autocomplete="off" aria-label="Price" placeholder="Price" value="5">
+    <select id="cur" aria-label="Currency">{CURRENCIES.map((c) => <option value={c}>{c}</option>)}</select>
+    for the amount below
+  </span>
   <label id="sysWrap" hidden>System
     <select id="sys"><option value="us">US</option><option value="imp">Imperial</option></select>
   </label>
@@ -52,6 +60,7 @@ import { CATEGORIES } from "../../apps/unit-converter/units.ts";
     <select id="to" aria-label="To unit"></select>
   </div>
 </div>
+<p id="unitNote" hidden><strong id="unitNoteText"></strong> <button type="button" id="copyPer" aria-label="Copy price per unit" title="Copy price per unit">Copy</button></p>
 <div id="toast" hidden></div>
 <script>
   import "../../apps/unit-converter/client.ts";

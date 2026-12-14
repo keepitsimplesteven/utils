@@ -35,7 +35,7 @@ export const CATEGORIES: Category[] = [
     ],
   },
   {
-    id: "mass", name: "Mass", defaults: ["lb", "kg"],
+    id: "mass", name: "Mass", defaults: ["oz", "g"],
     units: [
       { id: "mg", label: "milligram (mg)", f: 0.000001 },
       { id: "g", label: "gram (g)", f: 0.001 },
@@ -102,3 +102,6 @@ export const CATEGORIES: Category[] = [
     ],
   },
 ];
+
+// Labels only. There are no exchange rates.
+export const CURRENCIES = ["USD", "EUR", "GBP", "CAD", "AUD", "JPY"];
