@@ -1,4 +1,5 @@
 import { unstable_dev } from "wrangler";
+import { balances, position, settle } from "../src/apps/bill-splitter/logic.ts";
 const RUN = Math.random().toString(36).slice(2, 8); // names are unique and local state persists between runs
 const w = await unstable_dev("worker/index.ts", { config: "wrangler.jsonc", local: true, experimental: { disableExperimentalWarning: true } });
 // The smoke test checks many fields of loose JSON, so responses are untyped on purpose.
@@ -97,4 +98,9 @@ ok(page.status === 200 && (await page.text()).includes("Bill Splitter"), "app pa
 const link = await w.fetch("/bill-splitter/s/" + id);
 ok(link.status === 200 && (await link.text()).includes("Bill Splitter"), "split link serves app shell");
 ok((await w.fetch("/")).status === 200, "grid home served");
+// Summary math: the live summary reads these before the split is complete.
+const sb = balances(["Ann", "Bob"], [{ desc: "d", payer: "Ann", amount: 20, shares: { Ann: 50, Bob: 50 } }]);
+ok(sb.Ann === 1000 && sb.Bob === -1000, "balances: payer is owed half");
+ok(position(1000).text === "is owed $10.00" && position(-1000).text === "owes $10.00" && position(0).text === "is settled up", "position words");
+ok(JSON.stringify(settle(sb)) === JSON.stringify([{ from: "Bob", to: "Ann", cents: 1000 }]), "settle: Bob pays Ann");
 await w.stop();
