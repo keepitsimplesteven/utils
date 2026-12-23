@@ -42,6 +42,8 @@
   .actions{position:sticky;bottom:0;display:flex;gap:.5rem;padding:.75rem 0;background:Canvas}
   .actions button{flex:1;font-size:1.05rem;padding:.7rem .5rem;cursor:pointer}
   dialog{border:1px solid #8886;border-radius:12px;padding:1rem;color:CanvasText;background:Canvas}
+  #expTile{width:min(36rem,92vw);box-sizing:border-box}
+  #expTile h2{margin-top:0}
   dialog::backdrop{background:#0006}
   .split-btns{margin:.4rem 0}
   #submitExp{font-size:1.1rem;padding:.6rem 1.4rem;margin-top:1rem;font-weight:600}
@@ -99,7 +101,7 @@
     <table id="exps"></table>
   </section>
 
-  <section class="tile" id="expTile" hidden>
+  <dialog id="expTile">
   <h2 id="expTitle">New expense</h2>
   <form id="addExp">
     <div class="row">
@@ -113,10 +115,10 @@
     <div class="row" id="shares"></div>
     <div id="left" class="note" hidden></div>
     <div class="row split-btns"><button type="button" id="evenBtn">Split evenly</button><button type="button" id="remBtn" hidden>Split remainder evenly</button></div>
-    <div class="row"><button id="submitExp">Add expense</button> <button type="button" id="cancelEdit" hidden>Cancel edit</button></div>
+    <div class="row"><button id="submitExp">Add expense</button> <button type="button" id="cancelEdit">Cancel</button></div>
     <span id="err" class="err"></span>
   </form>
-  </section>
+  </dialog>
 
   <nav class="actions" id="actions" aria-label="Actions">
     <button id="openPerson">Add person</button>
