@@ -24,6 +24,17 @@ ok((await call(id, "PUT", "/expenses/" + eid, ex, B))[0] === 403, "other client 
 ok((await call(id, "PUT", "/expenses/" + eid, { ...ex, amount: 30 }, A))[0] === 200, "owner edits");
 ok((await call(id, "POST", "/complete", { complete: true }, A))[0] === 403, "client cannot complete");
 ok((await call(id, "DELETE", "/people/Ann", null, B))[0] === 403, "client cannot remove person");
+await call(id, "POST", "/people", { name: "Cy" }, B);
+[, st] = await call(id, "GET", "/state", null, B);
+ok(st.peopleMine.length === 1 && st.peopleMine[0] === "Cy", "client can remove only the person they added");
+[, st] = await call(id, "GET", "/state", null, H);
+ok(st.peopleMine.length === st.people.length, "host can remove everyone");
+ok((await call(id, "DELETE", "/people/Cy", null, A))[0] === 403, "other client cannot remove Cy");
+ok((await call(id, "DELETE", "/people/Cy", null, B))[0] === 200, "client removes their own person");
+ok((await call(id, "POST", "/undo", null, B))[0] === 200, "client undoes the removal");
+[, st] = await call(id, "GET", "/state", null, B);
+ok(st.peopleMine.includes("Cy"), "undo gives the person back to the same owner");
+await call(id, "DELETE", "/people/Cy", null, B);
 ok((await call(id, "POST", "/complete", { complete: true }, H))[0] === 200, "host completes");
 ok((await call(id, "POST", "/expenses", ex, A))[0] === 409, "locked after complete");
 await call(id, "POST", "/complete", { complete: false }, H);
