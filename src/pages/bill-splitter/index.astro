@@ -36,6 +36,13 @@
   .seg button{margin:0;border:1px solid #8886;background:none;color:inherit;cursor:pointer}
   .seg button:first-child{border-radius:6px 0 0 6px}.seg button:last-child{border-radius:0 6px 6px 0}
   .seg button[aria-pressed="true"]{background:CanvasText;color:Canvas}
+  .tile{border:1px solid #8885;border-radius:12px;padding:.25rem 1rem .75rem;margin:1rem 0}
+  .tile h2{margin:.6rem 0 .4rem;font-size:1.15rem}
+  .tile .done{margin:0}
+  .actions{position:sticky;bottom:0;display:flex;gap:.5rem;padding:.75rem 0;background:Canvas}
+  .actions button{flex:1;font-size:1.05rem;padding:.7rem .5rem;cursor:pointer}
+  dialog{border:1px solid #8886;border-radius:12px;padding:1rem;color:CanvasText;background:Canvas}
+  dialog::backdrop{background:#0006}
   .split-btns{margin:.4rem 0}
   #submitExp{font-size:1.1rem;padding:.6rem 1.4rem;margin-top:1rem;font-weight:600}
 </style>
@@ -76,12 +83,24 @@
   <p id="fatal" class="err"></p>
   <div id="expiry" class="note" hidden></div>
 
-  <h2>People</h2>
-  <div class="row" id="people"></div>
-  <form id="addPerson" class="row"><input id="pname" placeholder="Name" required><button>Add person</button></form>
+  <section class="tile">
+    <h2>Summary</h2>
+    <div id="result"></div>
+  </section>
 
-  <h2>Expenses</h2>
-  <div class="row" id="hist"><button id="undo">Undo</button><button id="redo">Redo</button></div>
+  <section class="tile">
+    <h2>People</h2>
+    <div class="row" id="people"></div>
+  </section>
+
+  <section class="tile">
+    <h2>Expenses</h2>
+    <div class="row" id="hist"><button id="undo">Undo</button><button id="redo">Redo</button></div>
+    <table id="exps"></table>
+  </section>
+
+  <section class="tile" id="expTile" hidden>
+  <h2 id="expTitle">New expense</h2>
   <form id="addExp">
     <div class="row">
       <input id="desc" placeholder="What for" required>
@@ -97,11 +116,21 @@
     <div class="row"><button id="submitExp">Add expense</button> <button type="button" id="cancelEdit" hidden>Cancel edit</button></div>
     <span id="err" class="err"></span>
   </form>
-  <table id="exps"></table>
+  </section>
 
-  <h2>Summary</h2>
-  <div id="result"></div>
-  <button id="complete" hidden></button>
+  <nav class="actions" id="actions" aria-label="Actions">
+    <button id="openPerson">Add person</button>
+    <button id="openExp">Add expense</button>
+    <button id="complete" hidden></button>
+  </nav>
+
+  <dialog id="personDlg">
+    <form id="addPerson" class="row">
+      <input id="pname" placeholder="Name" required maxlength="40">
+      <button>Add</button>
+      <button type="button" id="cancelPerson">Cancel</button>
+    </form>
+  </dialog>
 </div>
 
 <script>

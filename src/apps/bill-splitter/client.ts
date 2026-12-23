@@ -73,11 +73,23 @@ if (!m) {
     } catch (e) { $('fatal').textContent = errMsg(e); }
   }
 
+  // Action bar: Add person opens a small dialog. Add expense shows the expense tile.
+  const personDlg = document.getElementById('personDlg') as HTMLDialogElement;
+  $('openPerson').onclick = () => { $('pname').value = ''; personDlg.showModal(); $('pname').focus(); };
+  $('cancelPerson').onclick = () => personDlg.close();
   $('addPerson').onsubmit = e => {
     e.preventDefault();
     const n = $('pname').value.trim(); $('pname').value = '';
+    personDlg.close();
     if (n) act(() => api('POST', '/people', { name: n }));
   };
+  const expTile = document.getElementById('expTile') as HTMLElement;
+  function setExpOpen(open: boolean) {
+    expTile.hidden = !open;
+    $('openExp').textContent = open ? 'Close expense form' : 'Add expense';
+    if (open) { expTile.scrollIntoView({ behavior: 'smooth', block: 'start' }); $('desc').focus({ preventScroll: true }); }
+  }
+  $('openExp').onclick = () => { if (expTile.hidden) setExpOpen(true); else { stopEdit(); setExpOpen(false); } };
 
   // --- share inputs -------------------------------------------------
   // Percent math is done in hundredths so the total is always exactly 100.
@@ -153,12 +165,12 @@ if (!m) {
     const id = editing;
     act(async () => {
       await (id ? api('PUT', '/expenses/' + id, body) : api('POST', '/expenses', body));
-      stopEdit(); $('desc').value = ''; $('amount').value = ''; evenSplit();
+      stopEdit(); $('desc').value = ''; $('amount').value = ''; evenSplit(); setExpOpen(false);
     });
   };
 
-  const stopEdit = () => { editing = null; $('submitExp').textContent = 'Add expense'; $('cancelEdit').hidden = true; };
-  $('cancelEdit').onclick = () => { stopEdit(); $('desc').value = ''; $('amount').value = ''; evenSplit(); };
+  const stopEdit = () => { editing = null; $('submitExp').textContent = 'Add expense'; $('expTitle').textContent = 'New expense'; $('cancelEdit').hidden = true; };
+  $('cancelEdit').onclick = () => { stopEdit(); $('desc').value = ''; $('amount').value = ''; evenSplit(); setExpOpen(false); };
 
   $('complete').onclick = () => act(() => api('POST', '/complete', { complete: !S.complete }));
   $('undo').onclick = () => act(() => api('POST', '/undo'));
@@ -172,9 +184,8 @@ if (!m) {
     const shown = mode === '$' ? centsFromPercents(pcts, Math.round(x.amount * 100)).map(c => c / 100) : pcts.map(v => +v.toFixed(6));
     S.people.forEach((p, i) => { $('sh' + i).value = String(shown[i]); $('sh' + i).classList.remove('auto'); });
     showLeft();
-    $('submitExp').textContent = 'Save changes'; $('cancelEdit').hidden = false;
-    $('addExp').scrollIntoView({ behavior: 'smooth', block: 'start' });
-    $('desc').focus({ preventScroll: true });
+    $('submitExp').textContent = 'Save changes'; $('expTitle').textContent = 'Edit expense'; $('cancelEdit').hidden = false;
+    setExpOpen(true);
   }
 
   let openPop: number | null = null;
@@ -261,7 +272,8 @@ if (!m) {
     }
     $('remBtn').hidden = S.people.length <= 2;
     $('evenBtn').hidden = !S.people.length;
-    $('addExp').style.display = $('addPerson').style.display = locked ? 'none' : '';
+    $('openPerson').hidden = $('openExp').hidden = locked;
+    if (locked) { stopEdit(); setExpOpen(false); personDlg.close(); }
     $('hist').style.display = locked ? 'none' : '';
     $('undo').disabled = !S.undo; $('redo').disabled = !S.redo;
     $('undo').textContent = S.undo ? 'Undo ' + S.undo : 'Undo'; $('redo').textContent = S.redo ? 'Redo ' + S.redo : 'Redo';
