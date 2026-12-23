@@ -7,11 +7,11 @@ type Op =
   | { t: "addExp"; exp: Expense; idx: number }
   | { t: "delExp"; id: number }
   | { t: "putExp"; exp: Expense }
-  | { t: "addPerson"; name: string }
+  | { t: "addPerson"; name: string; owner?: string }
   | { t: "delPerson"; name: string };
 interface HistoryEntry { actor: string; label: string; undo: Op; redo: Op }
 interface SplitState {
-  id: string; hostToken: string; name: string; people: string[]; expenses: Expense[];
+  id: string; hostToken: string; name: string; people: string[]; peopleOwner: Record<string, string>; expenses: Expense[];
   complete: boolean; next: number; undo: HistoryEntry[]; redo: HistoryEntry[]; expiresAt?: number;
 }
 type Body = Record<string, any>;
@@ -53,7 +53,7 @@ export class Split extends DurableObject<AppEnv> {
   constructor(ctx: DurableObjectState, env: AppEnv) {
     super(ctx, env);
     ctx.blockConcurrencyWhile(async () => { this.S = (await ctx.storage.get<SplitState>("s")) || null;
-      if (this.S) { this.S.undo ??= []; this.S.redo ??= []; this.S.name ??= ""; } // splits made before history existed
+      if (this.S) { this.S.undo ??= []; this.S.redo ??= []; this.S.name ??= ""; this.S.peopleOwner ??= {}; } // splits made before history existed
     });
   }
 
@@ -88,10 +88,11 @@ export class Split extends DurableObject<AppEnv> {
         if (i < 0 || !fits(op.exp)) return gone; S.expenses[i] = op.exp; return null;
       }
       case "addPerson":
-        if (S.people.includes(op.name)) return gone; S.people.push(op.name); return null;
+        if (S.people.includes(op.name)) return gone;
+        S.people.push(op.name); if (op.owner) S.peopleOwner[op.name] = op.owner; return null;
       case "delPerson":
         if (!S.people.includes(op.name) || S.expenses.some(x => x.payer === op.name || x.shares[op.name])) return gone;
-        S.people = S.people.filter(p => p !== op.name); return null;
+        S.people = S.people.filter(p => p !== op.name); delete S.peopleOwner[op.name]; return null;
     }
     return gone;
   }
@@ -109,7 +110,7 @@ export class Split extends DurableObject<AppEnv> {
     if (path === "/init" && req.method === "POST" && !this.S) {
       this.S = {
         id: url.pathname.split("/")[3], hostToken: rand(24), name: String(body.name || "").trim().slice(0, 60),
-        people: [], expenses: [], complete: false, next: 1, undo: [], redo: [],
+        people: [], peopleOwner: {}, expenses: [], complete: false, next: 1, undo: [], redo: [],
       };
       await this.save();
       return json({ hostToken: this.S.hostToken });
@@ -127,6 +128,8 @@ export class Split extends DurableObject<AppEnv> {
       const next = (st: HistoryEntry[]) => { const i = this.pick(st, client, isHost); return i < 0 ? null : st[i].label; };
       return json({
         isHost, name: S.name, expiresAt: S.expiresAt, people: S.people, complete: S.complete,
+        // Names the caller may remove: the host can remove anyone, others only people they added.
+        peopleMine: S.people.filter(p => isHost || (!!client && S.peopleOwner[p] === client)),
         undo: next(S.undo), redo: next(S.redo),
         expenses: S.expenses.map(({ owner, ...e }) => ({ ...e, mine: isHost || (!!client && owner === client) })),
       });
@@ -183,7 +186,7 @@ export class Split extends DurableObject<AppEnv> {
         if (typeof v === "string") return bad(`Expense ${i + 1}: ${v}`);
         out.push({ id: S.next++, owner: client, ...v });
       }
-      S.people = names; S.expenses = out; S.undo = []; S.redo = [];
+      S.people = names; S.peopleOwner = {}; S.expenses = out; S.undo = []; S.redo = [];
       await this.save();
       return json({ ok: true });
     }
@@ -194,19 +197,21 @@ export class Split extends DurableObject<AppEnv> {
       if (!name) return bad("Name required.");
       if (S.people.includes(name)) return bad("Name already added.");
       if (S.people.length >= 30) return bad("Too many people.");
-      this.apply({ t: "addPerson", name });
-      log("add " + name, { t: "delPerson", name }, { t: "addPerson", name });
+      this.apply({ t: "addPerson", name, owner: client });
+      log("add " + name, { t: "delPerson", name }, { t: "addPerson", name, owner: client });
       await this.save();
       return json({ ok: true });
     }
 
     const pm = path.match(/^\/people\/(.+)$/);
     if (pm && req.method === "DELETE") {
-      if (!isHost) return json({ error: "Host only." }, 403);
       const name = decodeURIComponent(pm[1]);
+      if (!S.people.includes(name)) return json({ error: "Person not found." }, 404);
+      const owner = S.peopleOwner[name];
+      if (!isHost && (!client || owner !== client)) return json({ error: "Not your person." }, 403);
       if (S.expenses.some(x => x.payer === name || x.shares[name])) return bad("Delete their expenses first.");
       this.apply({ t: "delPerson", name });
-      log("remove " + name, { t: "addPerson", name }, { t: "delPerson", name });
+      log("remove " + name, { t: "addPerson", name, owner }, { t: "delPerson", name });
       await this.save();
       return json({ ok: true });
     }
