@@ -21,6 +21,12 @@ export function balances(people: string[], expenses: ExpenseInput[]): Balances {
   return bal;
 }
 
+// One person's position in words, from their balance in cents. Positive means they are owed money.
+export function position(cents: number): { text: string; cents: number } {
+  const abs = Math.abs(cents), m = "$" + (abs / 100).toFixed(2);
+  return cents > 0 ? { text: "is owed " + m, cents } : cents < 0 ? { text: "owes " + m, cents } : { text: "is settled up", cents };
+}
+
 // Greedy: biggest debtor pays biggest creditor. Returns [{from, to, cents}].
 export function settle(bal: Balances): Transfer[] {
   const d = Object.entries(bal).filter(([, v]) => v < 0).map(([n, v]): [string, number] => [n, -v]).sort((a, b) => b[1] - a[1]);
