@@ -1,5 +1,5 @@
 import { unstable_dev } from "wrangler";
-import { balances, position, settle } from "../src/apps/bill-splitter/logic.ts";
+import { balances, centsFromPercents, percentsFromCents, position, settle } from "../src/apps/bill-splitter/logic.ts";
 const RUN = Math.random().toString(36).slice(2, 8); // names are unique and local state persists between runs
 const w = await unstable_dev("worker/index.ts", { config: "wrangler.jsonc", local: true, experimental: { disableExperimentalWarning: true } });
 // The smoke test checks many fields of loose JSON, so responses are untyped on purpose.
@@ -103,4 +103,11 @@ const sb = balances(["Ann", "Bob"], [{ desc: "d", payer: "Ann", amount: 20, shar
 ok(sb.Ann === 1000 && sb.Bob === -1000, "balances: payer is owed half");
 ok(position(1000).text === "is owed $10.00" && position(-1000).text === "owes $10.00" && position(0).text === "is settled up", "position words");
 ok(JSON.stringify(settle(sb)) === JSON.stringify([{ from: "Bob", to: "Ann", cents: 1000 }]), "settle: Bob pays Ann");
+// Dollar shares: $5 of $20 is 25%, and the cents always add up to the total.
+ok(percentsFromCents([500, 1500], 2000).join() === "25,75", "$5 of $20 is 25%");
+ok(centsFromPercents([25, 75], 2000).join() === "500,1500", "25% of $20 is $5");
+const thirds = centsFromPercents(percentsFromCents([333, 333, 334], 1000), 1000);
+ok(thirds.reduce((a, b) => a + b, 0) === 1000, "dollar shares keep the total after a round trip");
+const odd = centsFromPercents([100 / 3, 100 / 3, 100 / 3], 1000);
+ok(odd.reduce((a, b) => a + b, 0) === 1000, "thirds of $10 add to $10.00");
 await w.stop();

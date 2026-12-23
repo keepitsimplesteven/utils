@@ -33,6 +33,9 @@
   .menu [hidden]{display:none}
   .menu hr{border:0;border-top:1px solid #8884;margin:.3rem 0}
   #toast{position:fixed;left:50%;bottom:1.5rem;transform:translateX(-50%);background:CanvasText;color:Canvas;padding:.5rem 1rem;border-radius:6px}
+  .seg button{margin:0;border:1px solid #8886;background:none;color:inherit;cursor:pointer}
+  .seg button:first-child{border-radius:6px 0 0 6px}.seg button:last-child{border-radius:0 6px 6px 0}
+  .seg button[aria-pressed="true"]{background:CanvasText;color:Canvas}
   .split-btns{margin:.4rem 0}
   #submitExp{font-size:1.1rem;padding:.6rem 1.4rem;margin-top:1rem;font-weight:600}
 </style>
@@ -85,8 +88,11 @@
       <select id="payer"></select>
       <input id="amount" type="number" inputmode="decimal" step="0.01" min="0.01" placeholder="Amount" required>
     </div>
-    <div>Who owes it (% each, must total 100):</div>
+    <div class="row"><span id="sharesLabel">Who owes it (% each, must total 100):</span>
+      <span class="seg" role="group" aria-label="Enter shares as"><button type="button" id="modePct" aria-pressed="true">%</button><button type="button" id="modeUsd" aria-pressed="false">$</button></span>
+    </div>
     <div class="row" id="shares"></div>
+    <div id="left" class="note" hidden></div>
     <div class="row split-btns"><button type="button" id="evenBtn">Split evenly</button><button type="button" id="remBtn" hidden>Split remainder evenly</button></div>
     <div class="row"><button id="submitExp">Add expense</button> <button type="button" id="cancelEdit" hidden>Cancel edit</button></div>
     <span id="err" class="err"></span>
