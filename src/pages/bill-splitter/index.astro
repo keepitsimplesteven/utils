@@ -14,7 +14,9 @@
   td,th{border-bottom:1px solid #8884;padding:.3rem;text-align:left}
   .row{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center}
   .err{color:#c00}
-  .done{background:#2a82;padding:.5rem 1rem;border-radius:6px}
+  .done{background:#2a82;padding:.5rem 1rem;border-radius:6px;margin:.5rem 0}
+  .me{font-size:1.3rem;font-weight:600;margin:.4rem 0}
+  .pos{color:#2a8a2a}.neg{color:#c33}
   .pop{position:absolute;z-index:5;background:Canvas;color:CanvasText;border:1px solid #8886;border-radius:6px;padding:.4rem .7rem;box-shadow:0 2px 8px #0004;font-size:.9rem;white-space:nowrap}
   .title{background:none;border:0;padding:0;margin:0;font:inherit;text-decoration:underline dotted;cursor:pointer;color:inherit}
   td.t{position:relative}
@@ -91,9 +93,9 @@
   </form>
   <table id="exps"></table>
 
-  <h2>Result</h2>
-  <button id="complete" hidden></button>
+  <h2>Summary</h2>
   <div id="result"></div>
+  <button id="complete" hidden></button>
 </div>
 
 <script>

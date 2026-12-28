@@ -1,4 +1,4 @@
-import { balances, settle, toCsv, toBackup, parseBackup, type ExpenseInput, type Shares } from "./logic.ts";
+import { balances, position, settle, toCsv, toBackup, parseBackup, type ExpenseInput, type Shares } from "./logic.ts";
 
 interface Expense extends ExpenseInput { id: number; mine: boolean }
 // What GET /state returns. undo and redo are the label of the next step, or null.
@@ -177,6 +177,22 @@ if (!m) {
     return `<div class="pop">${rows}</div>`;
   }
 
+  // The summary is live: it updates with every change. Marking the split complete only locks edits.
+  let me = localStorage.getItem('bs-me-' + ID) || '';
+  function renderSummary() {
+    if (!S.people.includes(me)) me = '';
+    const bal = balances(S.people, S.expenses), pay = settle(bal);
+    const mine = me ? position(bal[me]) : null;
+    const row = (p: string) => { const x = position(bal[p]); return `<li class="${x.cents > 0 ? 'pos' : x.cents < 0 ? 'neg' : ''}">${esc(p)} ${x.text}</li>`; };
+    $('result').innerHTML = `<div class="done">` +
+      `<div><label>Who are you? <select id="me"><option value="">(pick your name)</option>${S.people.map(p => `<option value="${esc(p)}"${p === me ? ' selected' : ''}>${esc(p)}</option>`).join('')}</select></label></div>` +
+      (mine ? `<div class="me">You ${mine.text}</div>` : '') +
+      `<ul>${S.people.map(row).join('')}</ul>` +
+      `<b>Who pays whom</b><ul>${pay.map(t => `<li>${esc(t.from)} pays ${esc(t.to)} ${money(t.cents)}</li>`).join('') || '<li>Nobody owes anything.</li>'}</ul>` +
+      `<div class="note">${S.complete ? 'Final. The host marked this split complete, so nothing can change.' : 'So far. This updates as people add expenses.'}</div></div>`;
+    $('me').onchange = () => { me = $('me').value; localStorage.setItem('bs-me-' + ID, me); renderSummary(); };
+  }
+
   function render() {
     const locked = S.complete;
     $('title').textContent = S.name || 'Bill Splitter'; document.title = S.name || 'Bill Splitter';
@@ -215,9 +231,7 @@ if (!m) {
         <td>${locked || !x.mine ? '' : `<button data-ex="${x.id}">edit</button> <button data-rx="${x.id}">delete</button>`}</td></tr>`).join('');
     $('complete').hidden = !S.isHost;
     $('complete').textContent = locked ? 'Reopen split' : 'Mark complete';
-    $('result').innerHTML = locked ? '<div class="done"><b>Who pays whom</b><ul>' +
-      (settle(balances(S.people, S.expenses)).map(t => `<li>${esc(t.from)} pays ${esc(t.to)} ${money(t.cents)}</li>`).join('') || '<li>Nobody owes anything.</li>') +
-      '</ul></div>' : (S.isHost ? '' : '<div class="note">The host will mark the split complete to show who pays whom.</div>');
+    renderSummary();
 
     document.querySelectorAll<HTMLElement>('[data-pv]').forEach(b => { b.onclick = e => { e.stopPropagation(); const id = Number(b.dataset.pv); openPop = openPop === id ? null : id; render(); }; });
     document.querySelectorAll<HTMLElement>('[data-rp]').forEach(b => { b.onclick = () => act(() => api('DELETE', '/people/' + encodeURIComponent(S.people[Number(b.dataset.rp)]))); });
