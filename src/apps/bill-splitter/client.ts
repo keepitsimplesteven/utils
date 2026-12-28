@@ -3,7 +3,7 @@ import { balances, settle, toCsv, toBackup, parseBackup, type ExpenseInput, type
 interface Expense extends ExpenseInput { id: number; mine: boolean }
 // What GET /state returns. undo and redo are the label of the next step, or null.
 interface State {
-  isHost: boolean; name: string; expiresAt: number; people: string[]; complete: boolean;
+  isHost: boolean; name: string; expiresAt: number; people: string[]; peopleMine: string[]; complete: boolean;
   undo: string | null; redo: string | null; expenses: Expense[];
 }
 type Json = Record<string, any>;
@@ -187,11 +187,11 @@ if (!m) {
         (S.isHost ? ' <button id="keep">Keep for 90 more days</button> Or download a backup from the ⋮ menu.' : ' Ask the host to keep it.');
       if (S.isHost) $('keep').onclick = () => act(() => api('POST', '/extend'));
     }
-    $('role').textContent = S.isHost ? 'You are the host. You can edit or delete any expense.' : 'You can add expenses and edit or delete your own.';
+    $('role').textContent = S.isHost ? 'You are the host. You can edit or delete any expense.' : 'You can add people and expenses, and edit or delete the ones you added.';
     document.querySelectorAll<HTMLElement>('.hostOnly').forEach(el => { el.hidden = !S.isHost; });
 
     $('people').innerHTML = S.people.map((p, i) =>
-      `<span>${esc(p)} ${locked || !S.isHost ? '' : `<button data-rp="${i}">x</button>`}</span>`).join('') || 'Add some people first.';
+      `<span>${esc(p)} ${locked || !S.peopleMine.includes(p) ? '' : `<button data-rp="${i}">x</button>`}</span>`).join('') || 'Add some people first.';
 
     // Rebuild the form inputs only when the people list changes, so typing is not wiped by polling.
     const key = JSON.stringify(S.people);
