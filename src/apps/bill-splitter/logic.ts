@@ -21,6 +21,22 @@ export function balances(people: string[], expenses: ExpenseInput[]): Balances {
   return bal;
 }
 
+// Dollar shares to percents and back. A dollar share is stored as a percent of the amount, so the server needs no change.
+export function percentsFromCents(cents: number[], totalCents: number): number[] {
+  return cents.map(c => (totalCents > 0 ? (c * 100) / totalCents : 0));
+}
+// Rounds each percent to cents. Any rounding drift goes to the last person with a share, so the cents add up to the total.
+export function centsFromPercents(pcts: number[], totalCents: number): number[] {
+  const c = pcts.map(p => Math.round((p * totalCents) / 100));
+  const drift = totalCents - c.reduce((a, b) => a + b, 0);
+  if (drift && c.length) {
+    let k = c.length - 1;
+    while (k > 0 && c[k] === 0) k--;
+    c[k] += drift;
+  }
+  return c;
+}
+
 // One person's position in words, from their balance in cents. Positive means they are owed money.
 export function position(cents: number): { text: string; cents: number } {
   const abs = Math.abs(cents), m = "$" + (abs / 100).toFixed(2);
