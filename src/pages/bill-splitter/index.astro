@@ -14,7 +14,9 @@
   td,th{border-bottom:1px solid #8884;padding:.3rem;text-align:left}
   .row{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center}
   .err{color:#c00}
-  .done{background:#2a82;padding:.5rem 1rem;border-radius:6px}
+  .done{background:#2a82;padding:.5rem 1rem;border-radius:6px;margin:.5rem 0}
+  .me{font-size:1.3rem;font-weight:600;margin:.4rem 0}
+  .pos{color:#2a8a2a}.neg{color:#c33}
   .pop{position:absolute;z-index:5;background:Canvas;color:CanvasText;border:1px solid #8886;border-radius:6px;padding:.4rem .7rem;box-shadow:0 2px 8px #0004;font-size:.9rem;white-space:nowrap}
   .title{background:none;border:0;padding:0;margin:0;font:inherit;text-decoration:underline dotted;cursor:pointer;color:inherit}
   td.t{position:relative}
@@ -31,6 +33,18 @@
   .menu [hidden]{display:none}
   .menu hr{border:0;border-top:1px solid #8884;margin:.3rem 0}
   #toast{position:fixed;left:50%;bottom:1.5rem;transform:translateX(-50%);background:CanvasText;color:Canvas;padding:.5rem 1rem;border-radius:6px}
+  .seg button{margin:0;border:1px solid #8886;background:none;color:inherit;cursor:pointer}
+  .seg button:first-child{border-radius:6px 0 0 6px}.seg button:last-child{border-radius:0 6px 6px 0}
+  .seg button[aria-pressed="true"]{background:CanvasText;color:Canvas}
+  .tile{border:1px solid #8885;border-radius:12px;padding:.25rem 1rem .75rem;margin:1rem 0}
+  .tile h2{margin:.6rem 0 .4rem;font-size:1.15rem}
+  .tile .done{margin:0}
+  .actions{position:sticky;bottom:0;display:flex;gap:.5rem;padding:.75rem 0;background:Canvas}
+  .actions button{flex:1;font-size:1.05rem;padding:.7rem .5rem;cursor:pointer}
+  dialog{border:1px solid #8886;border-radius:12px;padding:1rem;color:CanvasText;background:Canvas}
+  #expTile{width:min(36rem,92vw);box-sizing:border-box}
+  #expTile h2{margin-top:0}
+  dialog::backdrop{background:#0006}
   .split-btns{margin:.4rem 0}
   #submitExp{font-size:1.1rem;padding:.6rem 1.4rem;margin-top:1rem;font-weight:600}
 </style>
@@ -71,29 +85,54 @@
   <p id="fatal" class="err"></p>
   <div id="expiry" class="note" hidden></div>
 
-  <h2>People</h2>
-  <div class="row" id="people"></div>
-  <form id="addPerson" class="row"><input id="pname" placeholder="Name" required><button>Add person</button></form>
+  <section class="tile">
+    <h2>Summary</h2>
+    <div id="result"></div>
+  </section>
 
-  <h2>Expenses</h2>
-  <div class="row" id="hist"><button id="undo">Undo</button><button id="redo">Redo</button></div>
+  <section class="tile">
+    <h2>People</h2>
+    <div class="row" id="people"></div>
+  </section>
+
+  <section class="tile">
+    <h2>Expenses</h2>
+    <div class="row" id="hist"><button id="undo">Undo</button><button id="redo">Redo</button></div>
+    <table id="exps"></table>
+  </section>
+
+  <dialog id="expTile">
+  <h2 id="expTitle">New expense</h2>
   <form id="addExp">
     <div class="row">
       <input id="desc" placeholder="What for" required>
       <select id="payer"></select>
       <input id="amount" type="number" inputmode="decimal" step="0.01" min="0.01" placeholder="Amount" required>
     </div>
-    <div>Who owes it (% each, must total 100):</div>
+    <div class="row"><span id="sharesLabel">Who owes it (% each, must total 100):</span>
+      <span class="seg" role="group" aria-label="Enter shares as"><button type="button" id="modePct" aria-pressed="true">%</button><button type="button" id="modeUsd" aria-pressed="false">$</button></span>
+    </div>
     <div class="row" id="shares"></div>
+    <div id="left" class="note" hidden></div>
     <div class="row split-btns"><button type="button" id="evenBtn">Split evenly</button><button type="button" id="remBtn" hidden>Split remainder evenly</button></div>
-    <div class="row"><button id="submitExp">Add expense</button> <button type="button" id="cancelEdit" hidden>Cancel edit</button></div>
+    <div class="row"><button id="submitExp">Add expense</button> <button type="button" id="cancelEdit">Cancel</button></div>
     <span id="err" class="err"></span>
   </form>
-  <table id="exps"></table>
+  </dialog>
 
-  <h2>Result</h2>
-  <button id="complete" hidden></button>
-  <div id="result"></div>
+  <nav class="actions" id="actions" aria-label="Actions">
+    <button id="openPerson">Add person</button>
+    <button id="openExp">Add expense</button>
+    <button id="complete" hidden></button>
+  </nav>
+
+  <dialog id="personDlg">
+    <form id="addPerson" class="row">
+      <input id="pname" placeholder="Name" required maxlength="40">
+      <button>Add</button>
+      <button type="button" id="cancelPerson">Cancel</button>
+    </form>
+  </dialog>
 </div>
 
 <script>

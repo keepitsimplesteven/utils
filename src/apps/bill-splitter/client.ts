@@ -1,4 +1,4 @@
-import { balances, settle, toCsv, toBackup, parseBackup, type ExpenseInput, type Shares } from "./logic.ts";
+import { balances, centsFromPercents, percentsFromCents, position, settle, toCsv, toBackup, parseBackup, type ExpenseInput, type Shares } from "./logic.ts";
 
 interface Expense extends ExpenseInput { id: number; mine: boolean }
 // What GET /state returns. undo and redo are the label of the next step, or null.
@@ -73,32 +73,75 @@ if (!m) {
     } catch (e) { $('fatal').textContent = errMsg(e); }
   }
 
+  // Action bar: Add person opens a small dialog. Add expense shows the expense tile.
+  const personDlg = document.getElementById('personDlg') as HTMLDialogElement;
+  $('openPerson').onclick = () => { $('pname').value = ''; personDlg.showModal(); $('pname').focus(); };
+  $('cancelPerson').onclick = () => personDlg.close();
   $('addPerson').onsubmit = e => {
     e.preventDefault();
     const n = $('pname').value.trim(); $('pname').value = '';
+    personDlg.close();
     if (n) act(() => api('POST', '/people', { name: n }));
   };
+  const expTile = document.getElementById('expTile') as HTMLDialogElement;
+  function setExpOpen(open: boolean) {
+    if (open && !expTile.open) { expTile.showModal(); $('desc').focus(); }
+    if (!open && expTile.open) expTile.close();
+  }
+  $('openExp').onclick = () => setExpOpen(true);
+  // Closing by any route (Cancel, Escape, saved) clears the form and leaves edit mode.
+  expTile.addEventListener('close', () => { stopEdit(); $('desc').value = ''; $('amount').value = ''; evenSplit(); });
 
   // --- share inputs -------------------------------------------------
   // Percent math is done in hundredths so the total is always exactly 100.
     let touched = new Set<number>(); // indexes the user typed into by hand
+  // In % mode a unit is a hundredth of a percent (total 10000). In $ mode a unit is a cent (total = the amount in cents).
+  let mode: '%' | '$' = '%';
+  const amountCents = () => Math.round((+$('amount').value || 0) * 100);
+  const totalUnits = () => (mode === '%' ? 10000 : amountCents());
   const fmt = (h: number) => String(h / 100);
   function spread(total: number, idxs: number[]) { // split `total` hundredths over idxs; last one takes the leftover
     const base = Math.floor(total / idxs.length);
     idxs.forEach((i, k) => { $('sh' + i).value = fmt(k === idxs.length - 1 ? total - base * (idxs.length - 1) : base); $('sh' + i).classList.remove('auto'); });
   }
-  function evenSplit() { touched = new Set(); if (S.people.length) spread(10000, S.people.map((_, i) => i)); }
+  function evenSplit() { touched = new Set(); if (S.people.length) spread(totalUnits(), S.people.map((_, i) => i)); showLeft(); }
   function remainderSplit() {
     const idxs = S.people.map((_, i) => i), manual = idxs.filter(i => touched.has(i)), rest = idxs.filter(i => !touched.has(i));
     if (!rest.length) { $('err').textContent = 'Every person has a number already.'; return; }
-    const left = 10000 - manual.reduce((t, i) => t + Math.round((+$('sh' + i).value || 0) * 100), 0);
-    if (left < 0) { $('err').textContent = 'Typed percents are over 100.'; return; }
-    $('err').textContent = ''; spread(left, rest);
+    if (mode === '$' && !totalUnits()) { $('err').textContent = 'Enter the amount first.'; return; }
+    const left = totalUnits() - manual.reduce((t, i) => t + Math.round((+$('sh' + i).value || 0) * 100), 0);
+    if (left < 0) { $('err').textContent = mode === '%' ? 'Typed percents are over 100.' : 'Typed dollars are over the amount.'; return; }
+    $('err').textContent = ''; spread(left, rest); showLeft();
   }
+  // Shows how much of the total is still unassigned, in the current mode.
+  function showLeft() {
+    const typed = S.people.reduce((t, _, i) => t + Math.round((+$('sh' + i)?.value || 0) * 100), 0);
+    const left = totalUnits() - typed;
+    $('left').hidden = !S.people.length;
+    $('left').textContent = left === 0 ? 'All assigned.' : (mode === '%' ? `Left to assign: ${left / 100}%` : `Left to assign: ${money(left)}`);
+  }
+  // Switch units. Typed numbers are converted so the same split shows in the new unit.
+  function setMode(next: '%' | '$') {
+    if (next === mode) return;
+    const idxs = S.people.map((_, i) => i), vals = idxs.map(i => +$('sh' + i).value || 0);
+    const total = amountCents();
+    let out: number[] | null = null;
+    if (next === '$' && total > 0 && Math.abs(vals.reduce((a, b) => a + b, 0) - 100) < 0.01) out = centsFromPercents(vals, total).map(c => c / 100);
+    if (next === '%' && total > 0 && Math.round(vals.reduce((a, b) => a + b, 0) * 100) === total) out = percentsFromCents(vals.map(v => Math.round(v * 100)), total).map(p => +p.toFixed(4));
+    mode = next;
+    $('modePct').setAttribute('aria-pressed', String(mode === '%')); $('modeUsd').setAttribute('aria-pressed', String(mode === '$'));
+    $('sharesLabel').textContent = mode === '%' ? 'Who owes it (% each, must total 100):' : 'Who owes it ($ each, must add up to the amount):';
+    $('err').textContent = '';
+    if (out) { idxs.forEach(i => { $('sh' + i).value = String(out![i]); $('sh' + i).classList.remove('auto'); }); showLeft(); } else evenSplit();
+  }
+  $('modePct').onclick = () => setMode('%');
+  $('modeUsd').onclick = () => setMode('$');
+  $('amount').addEventListener('input', () => { if (mode === '$') { if (!touched.size) evenSplit(); else showLeft(); } });
+
   function wireShares() {
     S.people.forEach((p, i) => {
       const el = $('sh' + i);
-      el.oninput = () => touched.add(i);
+      el.oninput = () => { touched.add(i); showLeft(); };
       el.onfocus = () => { // clear the untouched others so it is clear they will be split after
         if (editing) return;
         S.people.forEach((q, j) => { if (j !== i && !touched.has(j)) { $('sh' + j).value = ''; $('sh' + j).classList.add('auto'); } });
@@ -112,17 +155,23 @@ if (!m) {
   $('addExp').onsubmit = e => {
     e.preventDefault();
     const shares: Shares = {};
-    S.people.forEach((p, i) => { shares[p] = +$('sh' + i).value || 0; });
+    const typed = S.people.map((_, i) => +$('sh' + i).value || 0);
+    if (mode === '$') {
+      const total = amountCents(), cents = typed.map(v => Math.round(v * 100));
+      const sum = cents.reduce((a, b) => a + b, 0);
+      if (sum !== total) { $('err').textContent = `Shares add to ${money(sum)}, need ${money(total)}.`; return; }
+      percentsFromCents(cents, total).forEach((pct, i) => { shares[S.people[i]] = pct; });
+    } else S.people.forEach((p, i) => { shares[p] = typed[i]; });
     const body = { desc: $('desc').value.trim(), payer: $('payer').value, amount: +$('amount').value, shares };
     const id = editing;
     act(async () => {
       await (id ? api('PUT', '/expenses/' + id, body) : api('POST', '/expenses', body));
-      stopEdit(); $('desc').value = ''; $('amount').value = ''; evenSplit();
+      stopEdit(); $('desc').value = ''; $('amount').value = ''; evenSplit(); setExpOpen(false);
     });
   };
 
-  const stopEdit = () => { editing = null; $('submitExp').textContent = 'Add expense'; $('cancelEdit').hidden = true; };
-  $('cancelEdit').onclick = () => { stopEdit(); $('desc').value = ''; $('amount').value = ''; evenSplit(); };
+  const stopEdit = () => { editing = null; $('submitExp').textContent = 'Add expense'; $('expTitle').textContent = 'New expense'; };
+  $('cancelEdit').onclick = () => setExpOpen(false);
 
   $('complete').onclick = () => act(() => api('POST', '/complete', { complete: !S.complete }));
   $('undo').onclick = () => act(() => api('POST', '/undo'));
@@ -132,10 +181,12 @@ if (!m) {
     editing = x.id;
     $('desc').value = x.desc; $('amount').value = String(x.amount); $('payer').value = x.payer;
     touched = new Set(S.people.map((_, i) => i));
-    S.people.forEach((p, i) => { $('sh' + i).value = String(x.shares[p] || 0); $('sh' + i).classList.remove('auto'); });
-    $('submitExp').textContent = 'Save changes'; $('cancelEdit').hidden = false;
-    $('addExp').scrollIntoView({ behavior: 'smooth', block: 'start' });
-    $('desc').focus({ preventScroll: true });
+    const pcts = S.people.map(p => x.shares[p] || 0);
+    const shown = mode === '$' ? centsFromPercents(pcts, Math.round(x.amount * 100)).map(c => c / 100) : pcts.map(v => +v.toFixed(6));
+    S.people.forEach((p, i) => { $('sh' + i).value = String(shown[i]); $('sh' + i).classList.remove('auto'); });
+    showLeft();
+    $('submitExp').textContent = 'Save changes'; $('expTitle').textContent = 'Edit expense';
+    setExpOpen(true);
   }
 
   let openPop: number | null = null;
@@ -173,8 +224,24 @@ if (!m) {
   };
 
   function popHtml(x: Expense) {
-    const rows = S.people.filter(p => x.shares[p] > 0).map(p => `<div>${esc(p)}: ${x.shares[p]}% ($${(x.amount * x.shares[p] / 100).toFixed(2)})</div>`).join('');
+    const rows = S.people.filter(p => x.shares[p] > 0).map(p => `<div>${esc(p)}: ${+x.shares[p].toFixed(2)}% ($${(x.amount * x.shares[p] / 100).toFixed(2)})</div>`).join('');
     return `<div class="pop">${rows}</div>`;
+  }
+
+  // The summary is live: it updates with every change. Marking the split complete only locks edits.
+  let me = localStorage.getItem('bs-me-' + ID) || '';
+  function renderSummary() {
+    if (!S.people.includes(me)) me = '';
+    const bal = balances(S.people, S.expenses), pay = settle(bal);
+    const mine = me ? position(bal[me]) : null;
+    const row = (p: string) => { const x = position(bal[p]); return `<li class="${x.cents > 0 ? 'pos' : x.cents < 0 ? 'neg' : ''}">${esc(p)} ${x.text}</li>`; };
+    $('result').innerHTML = `<div class="done">` +
+      `<div><label>Who are you? <select id="me"><option value="">(pick your name)</option>${S.people.map(p => `<option value="${esc(p)}"${p === me ? ' selected' : ''}>${esc(p)}</option>`).join('')}</select></label></div>` +
+      (mine ? `<div class="me">You ${mine.text}</div>` : '') +
+      `<ul>${S.people.map(row).join('')}</ul>` +
+      `<b>Who pays whom</b><ul>${pay.map(t => `<li>${esc(t.from)} pays ${esc(t.to)} ${money(t.cents)}</li>`).join('') || '<li>Nobody owes anything.</li>'}</ul>` +
+      `<div class="note">${S.complete ? 'Final. The host marked this split complete, so nothing can change.' : 'So far. This updates as people add expenses.'}</div></div>`;
+    $('me').onchange = () => { me = $('me').value; localStorage.setItem('bs-me-' + ID, me); renderSummary(); };
   }
 
   function render() {
@@ -206,7 +273,8 @@ if (!m) {
     }
     $('remBtn').hidden = S.people.length <= 2;
     $('evenBtn').hidden = !S.people.length;
-    $('addExp').style.display = $('addPerson').style.display = locked ? 'none' : '';
+    $('openPerson').hidden = $('openExp').hidden = locked;
+    if (locked) { stopEdit(); setExpOpen(false); personDlg.close(); }
     $('hist').style.display = locked ? 'none' : '';
     $('undo').disabled = !S.undo; $('redo').disabled = !S.redo;
     $('undo').textContent = S.undo ? 'Undo ' + S.undo : 'Undo'; $('redo').textContent = S.redo ? 'Redo ' + S.redo : 'Redo';
@@ -215,9 +283,7 @@ if (!m) {
         <td>${locked || !x.mine ? '' : `<button data-ex="${x.id}">edit</button> <button data-rx="${x.id}">delete</button>`}</td></tr>`).join('');
     $('complete').hidden = !S.isHost;
     $('complete').textContent = locked ? 'Reopen split' : 'Mark complete';
-    $('result').innerHTML = locked ? '<div class="done"><b>Who pays whom</b><ul>' +
-      (settle(balances(S.people, S.expenses)).map(t => `<li>${esc(t.from)} pays ${esc(t.to)} ${money(t.cents)}</li>`).join('') || '<li>Nobody owes anything.</li>') +
-      '</ul></div>' : (S.isHost ? '' : '<div class="note">The host will mark the split complete to show who pays whom.</div>');
+    renderSummary();
 
     document.querySelectorAll<HTMLElement>('[data-pv]').forEach(b => { b.onclick = e => { e.stopPropagation(); const id = Number(b.dataset.pv); openPop = openPop === id ? null : id; render(); }; });
     document.querySelectorAll<HTMLElement>('[data-rp]').forEach(b => { b.onclick = () => act(() => api('DELETE', '/people/' + encodeURIComponent(S.people[Number(b.dataset.rp)]))); });
